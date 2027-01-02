@@ -2,6 +2,7 @@ WIN-04	Files	A long message takes as many rows as it needs. HIEW has short texts
 FK-60	Files	Alt+F9 in Files gives each opened file the mode, the position and the decoder of the command line.	You look at the same place in many files without a new start.
 FILE-01	Files	Alt+F5 Info shows the type of the selected file and details about a program. HIEW leaves Alt+F5 blank in Files.	You can check a file inside an archive before opening it.
 FILE-02	Files	Wide Files puts the directory separator or the file type before the name.	The type is visible beside the name even when the size and Mode columns are far away.
+FILE-04	Files	Alt+D compares the open file with another one, and F4 pairs two places. HIEW compares no files.	You see both files at the place of a difference.
 FILE-03	Files	A mask on the command line that fits no file is an error. HIEW leaves it out.	A typing mistake does not go unnoticed.
 ARC-01	Files	A ZIP or another archive asks whether to open a file from it or the archive itself. HIEW opens the bytes of the archive.	You can work with a file without unpacking the archive first.
 ARC-02	Files	An archive with a password asks for it, and F2 shows what you typed.	HIEW has no archives.
@@ -76,3 +77,5 @@ MAC-11	Macros	A recording refuses F9, so a macro never saves. HIEW records F9.	Y
 EXT-01	Extensions	A plugin can show the windows of a file format on F8.	HIEW 8.63 has no such extensions.
 F11-07	Extensions	A HEM module starts only after you allowed its file. HIEW loads each module at the start.	A module can change the file and the system.
 F11-12	Extensions	F11, F2 adds a Native SDK library. Enter asks before each run and Info shows the result. HIEW 8.63 lists only HEM modules.	Native code runs with your OS permissions.
+F11-13	Extensions	hemkeys.ini in the folder of a plugin gives it a letter after F11. HIEW does so for HEM modules only.	One key runs the plugin that you use most.
+F11-14	Extensions	The plugin ksy shows the fields of a .ksy description beside the editor. HIEW has no reader for such files.	A format needs a description and no new program.

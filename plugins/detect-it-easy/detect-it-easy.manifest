@@ -1,0 +1,22 @@
+hiewbie-extension 4
+kind=plugin
+id=detect-it-easy
+name=Detect It Easy
+version=1.0.0
+input=document
+run=long
+argument=scan:choice:Scan:Normal|Deep and heuristic
+program=diec -j {document}
+program=diec -j -d -u {document}
+command=scan:scan:Detect It Easy:Show the compiler, packer and protector that diec finds
+placement=scan:index,main,context
+applies=scan:document,idle
+help=Runs diec, the command line program of Detect It Easy, on a
+help=copy of the open file, and shows what it finds.
+help=
+help=Enter goes to a part of the file, such as an overlay. A row
+help=with (Heur) is a guess of the heuristic scan, and the others
+help=come from signatures.
+help=
+help=Install Detect It Easy yourself. Its program has to be in a
+help=directory of PATH. It has all your rights.

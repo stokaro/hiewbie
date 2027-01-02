@@ -951,7 +951,7 @@ jobs:
           CARGO_TARGET_DIR: target/example-plugins
         run: |
           cargo test --locked --manifest-path plugins/python-run/Cargo.toml
-          for plugin in ksy parser-output python python-edit; do
+          for plugin in detect-it-easy ksy parser-output python python-edit; do
             cargo test --locked --manifest-path "plugins/$plugin/Cargo.toml"
             sh plugins/build.sh "$plugin" --check
           done

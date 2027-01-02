@@ -4079,6 +4079,9 @@ Hiewbie differs in three places:
 Tests: [`a_letter_runs_the_module_as_enter_on_its_row_does`](../crates/hiewbie/src/terminal/hem_tests.rs),
 [`a_letter_runs_an_installed_plugin`](../crates/hiewbie/src/terminal/extensions_tests.rs).
 
+**In Help**, Extensions: hemkeys.ini in the folder of a plugin gives it a letter after F11. HIEW does so for HEM
+modules only. *Why:* One key runs the plugin that you use most.
+
 ### F11-14
 
 **Approved by the owner on 2027-01-01**, for [#254](https://github.com/stokaro/hiewbie/issues/254). HIEW 8.63 shows the fields of the formats
@@ -4101,6 +4104,9 @@ view stays beside the editor:
 A view with parsed fields opens at the smallest field with the byte at the cursor and follows the cursor. Other
 views open at their first row, as before. Tests:
 [`parser_fields_tests.rs`](../crates/hiewbie/src/terminal/parser_fields_tests.rs).
+
+**In Help**, Extensions: The plugin ksy shows the fields of a .ksy description beside the editor. HIEW has no reader for
+such files. *Why:* A format needs a description and no new program.
 
 ### F11-15
 
@@ -6171,6 +6177,9 @@ another one, one above the other, as vbindiff does:
 Red is used here for bytes that differ, and not for a warning. Alt+D has no function in HIEW. Without an anchor
 the lower title says `by offset` and the message `3584 bytes differ at equal offsets`, because a few inserted bytes
 give every later byte another partner. Tests: [`compare_tests.rs`](../crates/hiewbie/src/terminal/compare_tests.rs).
+
+**In Help**, Files: Alt+D compares the open file with another one, and F4 pairs two places. HIEW compares no
+files. *Why:* You see both files at the place of a difference.
 
 ### LIVE-01
 

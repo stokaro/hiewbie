@@ -1,0 +1,28 @@
+#!/usr/bin/env python3
+"""A stand-in for diec in the tests: it prints the JSON form of Detect It Easy for a made-up file."""
+import json
+import os
+import sys
+
+arguments, path = sys.argv[1:-1], sys.argv[-1]
+if arguments not in (["-j"], ["-j", "-d", "-u"]):
+    sys.exit(f"unknown arguments: {arguments}")
+with open(path, "rb") as file:
+    data = file.read()
+if data[:4] == b"WAIT":
+    import time
+    time.sleep(60)
+if data[:4] == b"BASE":
+    print("Cannot load database: /opt/die/db")
+    sys.exit(0)
+overlay = data.find(b"OVERLAY")
+values = [{"info": "", "name": "Toy Linker", "string": "Linker: Toy Linker(1.0)", "type": "Linker", "version": "1.0"}]
+if "-u" in arguments:
+    values.append({"info": "", "name": "Toy Packer", "string": "(Heur)Packer: Toy Packer", "type": "Packer", "version": ""})
+if overlay >= 0:
+    values.append({"filetype": "Binary", "info": "", "offset": str(overlay), "parentfilepart": "Overlay",
+                   "size": str(len(data) - overlay), "values": [
+                       {"info": "", "name": "text", "string": f"Format: text of {os.path.basename(path)}",
+                        "type": "Format", "version": ""}]})
+print(json.dumps({"detects": [{"filetype": "PE32", "info": "", "offset": "0", "parentfilepart": "Header",
+                               "size": str(len(data)), "values": values}]}, indent=4))
