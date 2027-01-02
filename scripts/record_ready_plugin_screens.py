@@ -149,11 +149,11 @@ def capture(demo: Demo, manifest: dict[str, list[str]]) -> str:
         if plugin == "python":
             caption = "A script unpacked the marked bytes, and Enter opens them as a document."
             demo.press(b"y", caption, visible="Open inflated.bin, 384 bytes")
-            demo.finish(escapes=1)
+            demo.finish(escapes=2)
         else:
             caption = "The editor shows what the script wants to change, and asks."
             demo.press(b"y", caption, visible="The script proposes")
-            demo.finish(escapes=2)
+            demo.finish(escapes=3)
         return caption
     if plugin == "ptx":
         caption = "Enter opens the fill kernel at byte 120h in the PTX source."

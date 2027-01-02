@@ -31,8 +31,6 @@ pub fn report(answer: &Answer, block: Option<(u64, u64)>, length: u64) -> String
             "C {start} {size} member.logical=hex Open {}, {count} bytes",
             cut(name, 60),
         ));
-        rows.push("V Enter opens it read-only. F2 saves it as a file.".into());
-        rows.push("V".into());
     }
     if let Some(offset) = answer.goto {
         rows.push(format!("G {offset} 1 The script goes to {offset:X}"));
@@ -85,7 +83,6 @@ mod tests {
         assert_eq!(
             report(&answer, Some((2, 5)), 9),
             "C 2 5 member.logical=hex Open out.bin, 3 bytes\n\
-             V Enter opens it read-only. F2 saves it as a file.\nV\n\
              G 16 1 The script goes to 10\nG 4 2 start\nV end\nV one\nV \n\
              M The script ended\n"
         );

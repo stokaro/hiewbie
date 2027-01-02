@@ -1666,9 +1666,9 @@ fn a_python_script_makes_a_file_and_changes_a_copy() {
     assert_eq!(json["message"], "The script ended", "{json}");
     let rows: Vec<_> = json["view"].as_array().unwrap().iter().collect();
     assert_eq!(rows[0]["text"], "Open made, 1048576 bytes");
-    assert_eq!(rows[3]["text"], "here");
-    assert_eq!(rows[3]["target"]["offset"], "2");
-    assert_eq!(rows[4]["text"], "\u{df}\u{20ac} (2, b'bc')");
+    assert_eq!(rows[1]["text"], "here");
+    assert_eq!(rows[1]["target"]["offset"], "2");
+    assert_eq!(rows[2]["text"], "\u{df}\u{20ac} (2, b'bc')");
     let made = fs::read(root.join("made.bin")).unwrap();
     assert_eq!(made.len(), 1 << 20);
     assert!(made.iter().zip((0..=255_u8).cycle()).all(|(a, b)| *a == b));

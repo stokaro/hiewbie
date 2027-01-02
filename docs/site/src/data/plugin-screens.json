@@ -243,6 +243,24 @@
     "imageSha256": "108ea5bf5f3d2e7fba7c3bc8a62d1d4b8482daa8097550ed97ad12aeb7db8af1"
   },
   {
+    "id": "python",
+    "caption": "A script unpacked the marked bytes, and Enter opens them as a document.",
+    "width": 888,
+    "height": 733,
+    "version": "hiewbie 0.3.0 (6f93f58be3)",
+    "hxeSha256": "badf2dde26c058c4db2896a16d3fa2020b9974f6a5f9b4cc53591de5b5379aa3",
+    "imageSha256": "ffdbf22adbc80f3347d3c335f99e1749be9b51dd86243da3e6e36c3d8933e79d"
+  },
+  {
+    "id": "python-edit",
+    "caption": "The editor shows what the script wants to change, and asks.",
+    "width": 888,
+    "height": 733,
+    "version": "hiewbie 0.3.0 (6f93f58be3)",
+    "hxeSha256": "d69db5f865acafe35a4851964bd24ade7a9685dfc8bc0b5728bf4ece8002e327",
+    "imageSha256": "7c6f7ba34ea1ea3f22a2f126e62319a84230b37c90aeb0e87a0ecc43f85c1af8"
+  },
+  {
     "id": "riscv",
     "caption": "The RISC-V decoder shows instructions from a small generated code sample.",
     "width": 888,
