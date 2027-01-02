@@ -5873,6 +5873,37 @@ subscriptions declared by the manifest. The complete contract and all-example
 migration are specified in
 [ADR 0013](adr/0013-integrated-plugin-workflows.md) under #503.
 
+### Share a session
+
+An AI assistant that is an MCP client can work in the editor that you have open. It sees the bytes with your edits that are not
+saved, the cursor, the marked block and the decoder, and you see its moves.
+
+1. Press F1 and `/`, type `share` and press Enter. F2 `Share` in the window starts it. The title says `MCP waiting`.
+2. Let the client start `hiewbie --mcp`. Most clients take a command and its arguments:
+
+```json
+{"mcpServers": {"hiewbie": {"command": "hiewbie", "args": ["--mcp"]}}}
+```
+
+The title then says `MCP connected`. With several shared editors, add `"--session"` and the number that the window shows.
+
+| Tool | What it does |
+| --- | --- |
+| `session_state` | The file, its length and revision, the cursor with its address, the block, the view and the decoder |
+| `read_bytes` | Up to 65,536 bytes |
+| `disassemble` | Up to 512 rows with the decoder of the editor |
+| `find` | A hex pattern with `??`, or a text in UTF-8 or UTF-16. The cursor stays |
+| `sections`, `symbols` | The format, the entry point, the sections, the imports, exports and symbols |
+| `go_to`, `select` | Move the cursor, choose the view, and mark a block. Backspace returns |
+| `propose_edit` | Asks you to replace bytes with as many others |
+
+A change shows the old and the new bytes and the reason. Y or Enter takes it into the edit, where Ctrl+Z undoes it, and N or Esc
+refuses it. F3 `Edits` in the window refuses all changes. No tool saves the file, opens another one or types keys. While you have a window
+open, the program can read and cannot move.
+
+F2 `Stop`, or the end of the editor, ends the session. Only programs of your user on this computer can connect. What the
+assistant reads goes to its model, so share no file that the model must not see. [Decision and limits](adr/0020-live-sessions-over-mcp.md)
+
 ### Fields of a parser
 
 Two plugins show the structure of a file without a plugin written for its format.

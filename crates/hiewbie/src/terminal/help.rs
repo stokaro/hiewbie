@@ -45,6 +45,7 @@ impl<S: ByteSource> Ui<S> {
             Dialog::Patches(browser) => browser.help.as_mut(),
             Dialog::Compare(panel) => panel.help.as_mut(),
             Dialog::PatchGroups(panel) => panel.help.as_mut(),
+            Dialog::Live(window) => window.help.as_mut(),
             Dialog::BlockTransfer(confirmation) => confirmation.help.as_mut(),
             Dialog::BlockRead(form) => form.help.as_mut(),
             Dialog::BlockWrite(form) => form.help.as_mut(),
@@ -174,6 +175,7 @@ pub(super) enum HelpTopic {
     Patches,
     PatchReplace,
     Compare,
+    Live,
     PatchGroups,
     BlockTransfer,
     BlockRead,
@@ -290,6 +292,7 @@ impl HelpTopic {
             Self::Patches => "[Patches]",
             Self::PatchReplace => "[Replace patch file]",
             Self::Compare => "[Compare]",
+            Self::Live => "[Share session]",
             Self::PatchGroups => "[Patch groups]",
             Self::BlockTransfer => "[Block transfer]",
             Self::BlockRead => "[Read block]",
@@ -445,6 +448,7 @@ impl HelpTopic {
             Self::Patches => [PATCH_REVIEW, &[], &[]],
             Self::PatchReplace => [PATCH_REPLACE, &[], &[]],
             Self::Compare => [COMPARE, &[], &[]],
+            Self::Live => [LIVE, &[], &[]],
             Self::PatchGroups => [PATCH_GROUPS, &[], &[]],
             Self::BlockTransfer => [BLOCK_TRANSFER, &[], &[]],
             Self::BlockRead => [BLOCK_READ, &[], &[]],
@@ -1713,6 +1717,18 @@ const PATCH_REVIEW: &[Entry] = &[
         "Navigation visits the preceding surviving byte",
     ),
     key("Empty result", "Navigation visits position zero"),
+];
+
+const LIVE: &[Entry] = &[
+    key("Escape", "Close this window; the session stays shared"),
+    Entry::Text(
+        "An MCP client, such as an AI assistant, starts hiewbie --mcp and then reads bytes,",
+    ),
+    Entry::Text("disassembles, searches and moves the cursor here. You see each move. A change of"),
+    Entry::Text(
+        "the bytes asks you first and is an edit that Ctrl-Z undoes. Only you save the file.",
+    ),
+    Entry::Text("The program has to run as your user on this computer."),
 ];
 
 const COMPARE: &[Entry] = &[

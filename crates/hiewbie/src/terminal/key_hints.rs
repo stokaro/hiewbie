@@ -887,6 +887,7 @@ impl<S: ByteSource> Ui<S> {
             WidenOpcodeColumn => self.step_opcode_column(true),
             CodeRow => self.open_code_row(),
             CompareFile => return UiAction::OpenCompare,
+            ShareSession => self.open_live(),
             HighlightCode => self.open_highlight(),
             ToggleCodeImportNames => self.symbolic_operands = !self.symbolic_operands,
             ToggleNeOrdinalNames => {

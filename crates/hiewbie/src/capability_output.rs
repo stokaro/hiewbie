@@ -74,6 +74,28 @@ const NATIVE_REBUILT_HEM: Capability<'static> = Capability {
     ],
 };
 
+const NATIVE_LIVE: Capability<'static> = Capability {
+    id: "session.mcp",
+    category: Category::Extensions,
+    status: Status::Limited,
+    backend: Some(Backend {
+        name: "hiewbie",
+        version: env!("CARGO_PKG_VERSION"),
+    }),
+    modes: &[],
+    byte_orders: &[],
+    limitations: &[
+        "One MCP client of the same user works in a running editor after the user shared the session.",
+        "It reads, searches, disassembles and moves. Each change of the bytes asks the user, and no tool saves.",
+        "MCP 2026-07-28, 2025-11-25 and 2025-06-18 over the standard streams of hiewbie --mcp. The browser build has no such session.",
+    ],
+    evidence: &[
+        "docs/adr/0020-live-sessions-over-mcp.md",
+        "crates/hiewbie/src/mcp_tests.rs",
+        "scripts/pty_smoke.py",
+    ],
+};
+
 const NATIVE_ARCHIVES: Capability<'static> = Capability {
     id: "format.archive",
     category: Category::Format,
@@ -348,6 +370,7 @@ pub(super) fn write(json: bool, output: &mut impl Write) -> io::Result<()> {
     registry
         .register(NATIVE_REBUILT_HEM)
         .map_err(io::Error::other)?;
+    registry.register(NATIVE_LIVE).map_err(io::Error::other)?;
     registry
         .register(NATIVE_ARCHIVES)
         .map_err(io::Error::other)?;

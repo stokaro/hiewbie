@@ -1118,6 +1118,7 @@ fn every_command() -> Vec<Command> {
         Command::ViewControl(ViewControl::Goto),
         Command::ViewControl(ViewControl::CopyAddress),
         Command::ViewControl(ViewControl::CompareFile),
+        Command::ViewControl(ViewControl::ShareSession),
         Command::ViewControl(ViewControl::PasteDump),
         Command::ViewControl(ViewControl::PasteNumbers),
         Command::ViewControl(ViewControl::HighlightCode),

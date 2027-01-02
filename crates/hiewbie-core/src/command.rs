@@ -619,6 +619,8 @@ pub enum ViewControl {
     CodeRow,
     /// Compare the document with another file.
     CompareFile,
+    /// Let one program of the user work in this session.
+    ShareSession,
     /// Ask for a text to highlight in the rows of Decode.
     HighlightCode,
     ToggleCodeImportNames,

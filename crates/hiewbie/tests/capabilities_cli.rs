@@ -158,6 +158,11 @@ fn capability_json_preserves_core_entries_and_lists_native_adapters() {
     assert_eq!(rebuilt["backend"]["name"], "hiewbie");
     let position = rows
         .iter()
+        .position(|entry| entry["id"] == "session.mcp")
+        .unwrap();
+    assert_eq!(rows.remove(position)["status"], "limited");
+    let position = rows
+        .iter()
         .position(|entry| entry["id"] == "format.archive")
         .unwrap();
     let archives = rows.remove(position);

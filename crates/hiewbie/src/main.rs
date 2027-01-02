@@ -16,7 +16,9 @@ mod hem_screen;
 mod hiew_ini;
 mod hiew_xlt;
 mod identify_output;
+mod live;
 mod logical_output;
+mod mcp;
 mod native_plugin;
 mod patch_output;
 mod recovery_output;
@@ -145,6 +147,9 @@ Options:
           --anchor L:R  These offsets of both files belong together (hex, or decimal
                        with suffix t); can be used several times
           --align      Find inserted and removed bytes and set the anchors behind them
+      --mcp           Serve the session that a running editor shares to an MCP client,
+                      such as an AI assistant; must come first
+          --session N  Use the editor with this process number
       --replay-commands SCRIPT FILE  Replay semantic commands in memory
       --macro SCRIPT  Replay a portable JSON macro when opening a file
       --replay-offset OFFSET  Start --macro or --replay-commands at this file offset
@@ -2572,6 +2577,8 @@ fn main() -> ExitCode {
         .is_some()
     {
         native_plugin::hem_worker(args)
+    } else if args.next_if(|argument| argument == "--mcp").is_some() {
+        mcp::run(args)
     } else {
         run_invocation(parse_args(args))
     };
