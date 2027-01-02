@@ -368,13 +368,23 @@ fn search_files_lists_its_files_and_its_hits_as_hiew_does() {
     let mut app = ui(&[0x90; 256]);
     review_files(&mut app, folder.path(), 20);
     // The list shows the end of a path of any length after some steps right.
+    let first = folder.path().join("file-00.bin");
+    let steps = first
+        .to_string_lossy()
+        .chars()
+        .count()
+        .saturating_sub(43)
+        .div_ceil(16)
+        .max(1);
     let shown = |index: usize| {
         let path = folder.path().join(format!("file-{index:02}.bin"));
-        let path: String = path.to_string_lossy().chars().skip(16).collect();
+        let path: String = path.to_string_lossy().chars().skip(16 * steps).collect();
         assert!(path.chars().count() <= 43, "{path}");
         path
     };
-    key(&mut app, KeyCode::Right);
+    for _ in 0..steps {
+        key(&mut app, KeyCode::Right);
+    }
     let list = form(&mut app, (80, 25), (4, 3, 72, 18));
     assert_eq!(list.text(0), border(27, " Find in files ", 28, TOP));
     assert_eq!(list.text(1), format!("║ {:<68} ║", shown(0)));
