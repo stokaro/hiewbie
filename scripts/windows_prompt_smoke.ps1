@@ -2346,8 +2346,11 @@ try {
                 throw 'The output changed before accepting overwrite.'
             }
             Send-Key Y 121
-            # A reader that has the file open makes its replacement fail, so read it after the prompt closed.
             Expect-Screen 'EDITMODE' 'Save screen (HIEW)'
+            # A reader that has the file open makes its replacement fail, so look only at its length first.
+            $deadline = [Diagnostics.Stopwatch]::StartNew()
+            do { Start-Sleep -Milliseconds 40 } until (
+                [IO.FileInfo]::new($capture).Length -eq $expected.Length -or $deadline.Elapsed.TotalSeconds -ge 15)
             $alternate = [IO.File]::ReadAllBytes($capture)
             if ([Convert]::ToBase64String($alternate) -cne [Convert]::ToBase64String($expected)) {
                 $difference = 0
