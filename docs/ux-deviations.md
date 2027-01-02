@@ -2222,23 +2222,33 @@ HIEW has no such key. *Why:* Bytes go to another file or program without a file 
 
 ## CLIP-03
 
-**Pending**, for [#1798](https://github.com/stokaro/hiewbie/issues/1798) and
+**Approved by the owner on 2027-01-01**, and the look of the windows on 2027-01-02, for
+[#1798](https://github.com/stokaro/hiewbie/issues/1798) and
 [#1799](https://github.com/stokaro/hiewbie/issues/1799). HIEW 8.63 has no command for a hex dump or for
 numbers on the clipboard, and its Hex edit has no Shift+F5 and no Shift+F6. In hiewbie Shift+F5 `PstDmp` pastes the
 bytes of a dump, and Shift+F6 `PstNum` pastes numbers with a chosen size and byte order:
 
 ```text
-╔═════════ Paste hex dump ═════════╗      ╔═════════ Paste numbers ══════════╗
-║ Layout   hexdump -C              ║      ║ Size     4 bytes, low byte first ║
-║ Rows     12 from address 00000100║      ║ Digits   hexadecimal without 0x  ║
-║ Bytes    DE AD BE EF …           ║      ║ Numbers  12                      ║
-║ Place    187 bytes at 00000234 … ║      ║          0000DEAD -> AD DE 00 00 ║
+╔═══════════════ Paste numbers ════════════════╗
+║ Size     4 bytes, low byte first             ║
+║ Digits   hexadecimal without 0x              ║
+║ Numbers  2                                   ║
+║          0000DEAD -> AD DE 00 00             ║
+║          00000001 -> 01 00 00 00             ║
+║ Place    8 bytes at 00000000 to 00000007     ║
+╚════ Enter writes the bytes, Esc cancels ═════╝
 ```
+
+The windows are cyan lists with a label at each fact. The rows of a long text scroll between the labels.
+When the text cannot be pasted, the same window is red and says why, for example `0xDEAD does not fit 1 byte`.
 
 Nothing is written before Enter. A line, an address, a text column or a number that does not fit
 refuses the whole text, as in [CLIP-01](#clip-01). Tests:
 [`a_dump_is_reviewed_before_its_bytes_are_written`](../crates/hiewbie/src/terminal/hex_clipboard_tests.rs),
 [`numbers_take_their_size_and_byte_order_from_the_window`](../crates/hiewbie/src/terminal/hex_clipboard_tests.rs).
+
+**In Help**, Hex: Shift+F5 pastes the bytes of a hex dump, and Shift+F6 numbers of 1 to 8 bytes.
+HIEW has no such keys. *Why:* A window shows the bytes and their place before Enter writes them.
 
 ## CLIP-04
 
@@ -2810,8 +2820,8 @@ decided for a file with an address map.
   addresses of a cartridge or of a multiboot image. A `!` marks a wrong checksum. The
   window does not show the logo.
 
-**Pending**, for [#1523](https://github.com/stokaro/hiewbie/issues/1523): the rows now have all that the built-in
-rows have. A literal load shows the loaded value and a key for it, as
+**Approved by the owner on 2027-01-02**, for [#1523](https://github.com/stokaro/hiewbie/issues/1523): the rows have all that the
+built-in rows have. A literal load shows the loaded value and a key for it, as
 [ARM-03](#arm-03) decided, F2 assembles ARMv4T, and the destination of a branch outside the file has a
 dot. The instructions of a later version say `unsupported: requires ARMv5T` without the mark `#UD`.
 `gba.arm` and `gba.thumb` are gone from Ctrl+A. A key whose target is already on the screen

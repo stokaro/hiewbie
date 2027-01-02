@@ -141,6 +141,10 @@ draft. The file itself does not change before you save. You can [turn the draft 
 does not know and joins the other digits, which gives `01 02 30`. hiewbie writes `01 23 04`. When a text is not clear, such as
 `DE AD B`, the file stays as it is and the message says why. Search and replace read bytes in the same way. <Decided ids="CLIP-01" />
 
+**A dump and a table of numbers paste too.** In Hex edit, <kbd>Shift+F5</kbd> takes the bytes of a hex dump, for example from `xxd`, and leaves
+out its addresses. <kbd>Shift+F6</kbd> takes numbers such as `0xDEAD, 0x1` with the size and the byte order that you choose. A window shows the
+bytes and their place before <kbd>Enter</kbd> writes them. HIEW 8.63 has neither of the two keys. <Decided ids="CLIP-03" />
+
 **Changes can have names.** <kbd>Ctrl+U</kbd> in the native editor lists all changes that are not saved, with the bytes before and after. <kbd>F5</kbd>
 there puts them into a group, for example one experiment, and <kbd>Space</kbd> switches a group on or off. The groups stay beside the
 file, also when you leave without a save. HIEW 8.63 has neither of the two windows. <Decided ids="PATCH-02" />
