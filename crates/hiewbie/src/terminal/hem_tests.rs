@@ -1055,7 +1055,7 @@ fn portable_loading_is_visible_and_escape_stops_the_helper() {
     let helper = directory.path().join("slow-helper");
     crate::test_script::write_script(&helper, "#!/bin/sh\nexec sleep 60\n");
     let loading = crate::hem_run::LoadingSession::start(
-        &helper,
+        &crate::hem_run::Helper::Original(helper),
         &directory.path().join("Hem").join("slow.hem"),
         &[],
         &hiewbie_hem::portable::ResourcePolicy::default(),
@@ -1510,8 +1510,8 @@ fn a_stopped_module_leaves_the_document_and_the_next_run_works() {
     assert!(ui.hem_pending());
     key(&mut ui, KeyCode::Esc);
     key(&mut ui, KeyCode::Esc);
-    // The module shared the console, so the next frame repaints it all.
-    assert!(ui.hem.repaint);
+    // On Windows the module shared the console, so the next frame repaints it all.
+    assert_eq!(ui.hem.repaint, cfg!(windows));
     let text = screen(&mut ui, 100, 30);
     assert!(text.contains("you stopped the module"), "{text}");
     key(&mut ui, KeyCode::Esc);

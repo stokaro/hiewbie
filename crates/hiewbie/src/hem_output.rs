@@ -658,8 +658,13 @@ pub(super) fn run(
     settings_warnings: &[String],
     output: &mut impl Write,
 ) -> Result<(), String> {
-    let helper = hem_run::helper_path()?;
-    let portable_helper = hem_run::is_portable_helper(&helper);
+    let rebuilt = std::fs::read(&request.module)
+        .is_ok_and(|bytes| crate::native_plugin::is_rebuilt_hem(&bytes));
+    if rebuilt && !request.peers.is_empty() {
+        return Err("--hem-peer: a module built for this system sees no other modules".into());
+    }
+    let helper = hem_run::Helper::of(rebuilt)?;
+    let portable_helper = helper.is_portable();
     let identity = module_identity(&request.module, policy, true, portable_helper)?;
     let peer_identities = request
         .peers

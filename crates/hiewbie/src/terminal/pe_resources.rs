@@ -7,7 +7,13 @@ use hiewbie_core::formats::{Executable, PeResource, PeResourceId};
 
 use hiewbie_core::encoding::is_display_control;
 
-use super::AnalysisDialog;
+use ratatui::Frame;
+use ratatui::layout::Rect;
+use ratatui::text::Line;
+
+use super::render::{list_surface, popup};
+use super::symbols::render_rows;
+use super::{AnalysisDialog, escaped_text};
 
 #[derive(Clone, Copy)]
 pub(super) enum Sort {
@@ -53,7 +59,7 @@ impl AnalysisDialog {
     }
 }
 
-/// The name of a standard type.
+/// The names of HIEW 8.63. It shows other types by their number.
 fn standard_type(kind: &PeResourceId) -> Option<&'static str> {
     Some(match kind {
         PeResourceId::Number(1) => "Cursor",
@@ -61,13 +67,21 @@ fn standard_type(kind: &PeResourceId) -> Option<&'static str> {
         PeResourceId::Number(3) => "Icon",
         PeResourceId::Number(4) => "Menu",
         PeResourceId::Number(5) => "Dialog",
-        PeResourceId::Number(6) => "String",
-        PeResourceId::Number(9) => "Accelerator",
+        PeResourceId::Number(6) => "Strings",
+        PeResourceId::Number(7) => "FontDir",
+        PeResourceId::Number(8) => "Font",
+        PeResourceId::Number(9) => "Accelert",
         PeResourceId::Number(10) => "RCData",
-        PeResourceId::Number(11) => "MessageTable",
-        PeResourceId::Number(12) => "GroupCursor",
-        PeResourceId::Number(14) => "GroupIcon",
+        PeResourceId::Number(11) => "Messages",
+        PeResourceId::Number(12) => "GrpCurs",
+        PeResourceId::Number(14) => "GrpIcon",
         PeResourceId::Number(16) => "Version",
+        PeResourceId::Number(17) => "DlgIncl",
+        PeResourceId::Number(19) => "PnP",
+        PeResourceId::Number(20) => "VXD",
+        PeResourceId::Number(21) => "AniCurs",
+        PeResourceId::Number(22) => "AniIcon",
+        PeResourceId::Number(23) => "HTML",
         PeResourceId::Number(24) => "Manifest",
         _ => return None,
     })
@@ -81,20 +95,59 @@ pub(super) fn identity(id: Option<&PeResourceId>) -> String {
     id.map(PeResourceId::text).unwrap_or_default()
 }
 
-/// HIEW calls the added column `Offset`, but it has the address of the entry.
-pub(super) fn row(resource: &PeResource, address: bool) -> String {
-    let address = if address {
-        format!(" {:08X}", resource.rva)
+/// The columns of HIEW. It calls the added one `Offset`, but that is the address.
+fn row_text(resource: &PeResource, address: bool) -> String {
+    let kind = escaped_text(&type_label(&resource.kind));
+    let (size, language) = (resource.size, identity(resource.language.as_ref()));
+    let name = escaped_text(&identity(resource.name.as_ref()));
+    if address {
+        let rva = resource.rva;
+        format!("{kind:<8.8} {rva:08X} {size:>8}  {language:>4} {name}")
     } else {
-        String::new()
+        format!("{kind:<12.12}{size:>9}  {language:>4} {name}")
+    }
+}
+
+/// The frame of HIEW has 72 columns on every screen, and is six rows lower than it.
+const WIDTH: u16 = 76;
+
+pub(super) fn render(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    image: &Executable,
+    dialog: &AnalysisDialog,
+) {
+    let below_title = Rect::new(
+        area.x,
+        area.y.saturating_add(1),
+        area.width,
+        area.height.saturating_sub(1),
+    );
+    let title = if dialog.pe_resource_addresses {
+        "═  Type  |   RVA  |    Size|   ID|Name "
+    } else {
+        "═    Type    |    Size|   ID|Name "
     };
-    format!(
-        "{:<15}{address} {:>10}  {:>8}  {}",
-        type_label(&resource.kind),
-        resource.size,
-        identity(resource.language.as_ref()),
-        identity(resource.name.as_ref()),
-    )
+    let body = list_surface(
+        frame,
+        area,
+        popup(below_title, WIDTH, area.height.saturating_sub(4)),
+        Line::from(title),
+        Line::default(),
+    );
+    let resources = image.pe_resources();
+    let order = dialog.pe_resource_order.as_deref().unwrap_or_default();
+    let first = dialog
+        .selected
+        .saturating_sub(usize::from(body.height).saturating_sub(1));
+    render_rows(frame, body, first, dialog.selected, order.len(), |row| {
+        order
+            .get(row)
+            .and_then(|&index| resources.get(index))
+            .map_or_else(String::new, |resource| {
+                row_text(resource, dialog.pe_resource_addresses)
+            })
+    });
 }
 
 /// Use one portable filename component even when a stored name contains separators.

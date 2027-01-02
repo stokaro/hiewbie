@@ -12298,6 +12298,35 @@ mod tests {
     }
 
     #[test]
+    fn browser_selects_the_parsed_field_at_the_cursor() {
+        let parcel = include_bytes!("../../../plugins/ksy/tests/parcel.bin");
+        let mut session = Session::new(MemorySource::new(parcel.to_vec()));
+        session.register_extension(include_bytes!("../../../plugins/ksy/ksy.hxe"));
+        let index = session.frame().extensions.len() - 1;
+        let description = include_bytes!("../../../plugins/ksy/tests/parcel.ksy");
+        session.set_extension_file(index, 0, description.to_vec());
+        session.request(Request::Goto { input: "17".into() });
+        session.request(Request::RunExtensionCommand {
+            id: "extension.ksy.open".into(),
+            arguments: vec!["parcel.ksy".into(), "File start".into()],
+        });
+        finish_extension(&mut session);
+        let selected = |session: &mut Session<MemorySource>| {
+            let view = session.frame().extension_resident.unwrap();
+            let row = &view.view[view.selected];
+            (row.offset.clone().unwrap(), row.text.trim().to_owned())
+        };
+        let field = |offset: &str, text: &str| (offset.to_owned(), text.to_owned());
+        assert_eq!(selected(&mut session), field("00000017", "len = 4"));
+
+        session.request(Request::ExtensionResidentFocus { focused: false });
+        session.request(Request::Goto { input: "9".into() });
+        finish_extension(&mut session);
+        let number = field("00000008", "number = 4660 (0x1234)");
+        assert_eq!(selected(&mut session), number);
+    }
+
+    #[test]
     fn browser_stops_the_keys_after_a_canceled_or_late_view_event() {
         for (request, message) in [
             (

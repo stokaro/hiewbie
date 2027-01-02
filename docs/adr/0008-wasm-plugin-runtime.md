@@ -146,7 +146,8 @@ to the module's own view, and `G <offset> <length> <text>` adds a row that
 goes to a range. `C <offset> <length> <command> <text>` adds a row that runs
 a [command](#row-commands) on a range, or `C - - <command> <text>` one that needs no range. `S <column> <length> <style>` gives a part of the row before it
 a [style](#row-styles), and `L <column> <length> <offset> <length>` a
-[range of its own](#parts-with-their-own-ranges). View rows keep their order and leading spaces, may be
+[range of its own](#parts-with-their-own-ranges). `D <path> <type> <value>` says which
+[parsed field](#parsed-fields) the row shows. View rows keep their order and leading spaces, may be
 empty, and are limited to 120 characters and 4,096 rows. Labels are limited to
 64 characters and messages to 120. Control and bidirectional formatting
 characters are rejected. A report is limited to 256 KiB and 4,096 `F` and `N` records. A
@@ -673,6 +674,39 @@ Left and Right select a part, and a click selects the one under the pointer. The
 keeps the selected column for the whole view. So Up and Down stay in the same column of
 a map, and the same place stays selected after the module draws the view again. A column
 between two parts belongs to the part before it.
+
+### Parsed fields
+
+A `D` record says that the last row shows a field that a parser found at the range of the
+row. The path is its place in the structure, such as `sections[2].name`, and the type
+is in the words of the parser, such as `u4le`. Neither has a space, and the value, which
+can be empty, is the rest of the line. They have up to 200, 64 and 120 characters. A row has
+at most one field, and no two fields of a report have the same path. A field without
+bytes, such as a calculated value, belongs to a `V` row.
+
+The text of the row is for the user, and the record is for everything else:
+
+- A view opens at the field with the byte at the cursor. When several fields have it, the one
+  with the fewest bytes wins, and then the later row. A resident view that
+  subscribes to `cursor` follows it in the same way.
+- After an edit, the same field stays selected, also when it moved to another row.
+- `--run-extension` prints the fields. With `--json` they are the contract for other
+  programs:
+
+| Part of the report | Meaning |
+| --- | --- |
+| `document` | `length`, and `modified` in nanoseconds since 1970, of the file that every offset belongs to. A file that changes during the run ends it with an error |
+| `extension` | `id`, `version` and `sha256` of the plugin |
+| `arguments` | `id` and `value` of each parameter, and `sha256` of a file, such as the description of a format |
+| `input` | The range that the plugin got: `kind`, `offset` and `length` |
+| `view[].target` | `offset` and `length` of a field in the file. Never an address or an offset in a structure |
+| `view[].field` | `path`, `type` and `value` |
+| `message`, `problem` | A parser that stopped says so here. The fields before that place are right |
+
+A field is read-only. Nothing derives bytes from a value.
+
+[`ksy`](../../plugins/ksy/README.md) reads Kaitai Struct descriptions, and
+[`parser-output`](../../plugins/parser-output/README.md) takes the fields from any program.
 
 ### The size of the view
 

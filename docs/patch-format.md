@@ -7,9 +7,10 @@ claim a matching original-HIEW command or patch-file format.
 ## Review and export
 
 Press **Ctrl+U** or **Alt+J** from the document to open **Pending patches**.
-The list shows original and current file offsets and lengths, the complete
-file-length change, and up to 16 original/current bytes for the selected range.
-Offsets and range lengths are hexadecimal; the summary uses decimal byte counts.
+Each row has the original and the current file offset, the length, and the first bytes
+before and after the change. `5>3` is a range of 5 bytes that now has 3. For a longer range the
+lines under the list show up to 16 bytes of the selected one. Offsets and range lengths are
+hexadecimal; the lower border has the file lengths in decimal.
 Arrows, Page Up/Down, Home and End select ranges. Enter visits the selected
 current range; Ctrl+U returns to the same review, selection, and prior viewport.
 A deletion at EOF visits the last surviving byte, or offset zero for an empty

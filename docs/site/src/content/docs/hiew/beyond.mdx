@@ -102,6 +102,10 @@ another file shows the name, such as `call printf`, and has no key. <Decided ids
 **Exported data has its name.** `mov eax,[00402000]` reads `mov eax,[gCounter]` when a PE file exports that address.
 <kbd>Alt+F11</kbd> brings the number back. <Decided ids="HDR-32" />
 
+**A string leads to the code that loads it.** Press <kbd>F8</kbd> and <kbd>Alt+F6</kbd> in a PE file, select a string of its resources
+and press <kbd>Ctrl+Enter</kbd>. HIEW 8.63 looks for a `push` of the number of the string, and a 64-bit program has none. hiewbie also finds the
+instruction that puts the number into a register. <Decided ids="HDR-35" />
+
 **ARM code follows the manual of ARM.** HIEW 8.63 has an older notation, and it reads newer instructions as something else or not at
 all. hiewbie writes instructions as the ARM manual does. <Decided ids="ARM-01 ARM-02 ARM-06 ARM-10" />
 
@@ -136,6 +140,10 @@ draft. The file itself does not change before you save. You can [turn the draft 
 **A paste writes the right bytes or nothing.** Copy `0x1, 0x23, 0x4`, press <kbd>F3</kbd> in Hex and paste. HIEW 8.63 skips what it
 does not know and joins the other digits, which gives `01 02 30`. hiewbie writes `01 23 04`. When a text is not clear, such as
 `DE AD B`, the file stays as it is and the message says why. Search and replace read bytes in the same way. <Decided ids="CLIP-01" />
+
+**Changes can have names.** <kbd>Ctrl+U</kbd> in the native editor lists all changes that are not saved, with the bytes before and after. <kbd>F5</kbd>
+there puts them into a group, for example one experiment, and <kbd>Space</kbd> switches a group on or off. The groups stay beside the
+file, also when you leave without a save. HIEW 8.63 has neither of the two windows. <Decided ids="PATCH-02" />
 
 **The assembler changes only what you change.** <kbd>F3</kbd> and <kbd>F2</kbd> in Code open the instruction at the cursor as text. When you only
 press <kbd>Enter</kbd>, HIEW 8.63 can write another instruction: `and rsp,-10h` becomes `and rsp,0F0h`, which is three bytes longer and
@@ -189,6 +197,9 @@ first without a question and ignores the second. <Decided ids="H22-17 H22-20" />
 - In DOS MZ and PE Decode view, <kbd>Shift+F8</kbd> Reloc shows loader writes that touch the current instruction. Press <kbd>Enter</kbd> to open a record in Hex and <kbd>Backspace</kbd> to return. HIEW 8.63 leaves this key unbound. <Decided ids="DEC-52" />
 - <kbd>Ctrl+Insert</kbd> copies a marked block as hex digits, which Hex edit pastes back. <kbd>Shift+Delete</kbd> copies its
   characters, as HIEW does, and goes on after a zero byte. <Decided ids="CLIP-02" />
+- <kbd>Alt+P</kbd> and then <kbd>F3</kbd> copies a part of the screen that you choose with the arrow keys or the mouse. HIEW 8.63 takes the whole screen. <Decided ids="CLIP-04" />
+- <kbd>Alt+L</kbd> in Code highlights a text of up to 80 characters in every row. HIEW 8.63 takes 20. <Decided ids="DEC-53" />
+- `hiewbie *.dll` opens the files of a mask, and a mask without a file is an error. HIEW 8.63 leaves such a mask out. <Decided ids="FILE-03" />
 - A Crypt program can have comments and empty lines. <Decided ids="CRY-01" />
 - The list of macros shows the steps of a macro, and you can move or remove one. <Decided ids="MAC-01" />
 - Lists of exports show C++ names as declarations after <kbd>F5</kbd>, and all names that share a number. <Decided ids="HDR-29 HDR-30" />

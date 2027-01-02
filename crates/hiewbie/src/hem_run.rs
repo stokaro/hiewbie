@@ -56,6 +56,31 @@ const UNLOAD_TIME: Duration = Duration::from_secs(5);
 /// How long a module's `WriteConsoleOutputW` may take for one screen.
 const SCREEN_TIME: Duration = Duration::from_secs(2);
 
+/// The process that runs a module.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum Helper {
+    /// For an original module, which is 32-bit Windows code.
+    Original(PathBuf),
+    /// For a module that was built for this system: the editor itself.
+    Rebuilt,
+}
+
+impl Helper {
+    /// # Errors
+    /// Returns why an original module cannot run here.
+    pub(crate) fn of(rebuilt: bool) -> Result<Self, String> {
+        if rebuilt {
+            Ok(Self::Rebuilt)
+        } else {
+            helper_path().map(Self::Original)
+        }
+    }
+
+    pub(crate) fn is_portable(&self) -> bool {
+        matches!(self, Self::Original(path) if is_portable_helper(path))
+    }
+}
+
 /// Where the helper is, or why there is none.
 pub(crate) fn helper_path() -> Result<PathBuf, String> {
     if let Some(path) = std::env::var_os(HELPER_VARIABLE) {
@@ -138,6 +163,8 @@ pub(crate) struct Session {
 /// stops the child, so a canceled or failed load cannot publish a late reply.
 pub(crate) struct LoadingSession {
     session: Option<Session>,
+    /// An original module is 32-bit code, and a rebuilt one is code of this system.
+    pointer_bits: u8,
     peer_count: usize,
     hello: bool,
     loaded: bool,
@@ -149,7 +176,7 @@ pub(crate) struct LoadingSession {
 impl LoadingSession {
     /// Starts the helper without waiting for the module to register.
     pub(crate) fn start(
-        helper: &Path,
+        helper: &Helper,
         module: &Path,
         peers: &[PathBuf],
         policy: &ResourcePolicy,
@@ -164,13 +191,24 @@ impl LoadingSession {
             .iter()
             .map(|peer| absolute(peer))
             .collect::<Result<Vec<_>, _>>()?;
-        let mut process = Process::new(helper);
+        let program = match helper {
+            Helper::Original(path) => path.clone(),
+            Helper::Rebuilt => std::env::current_exe()
+                .map_err(|error| format!("cannot find the editor executable: {error}"))?,
+        };
+        let mut process = Process::new(&program);
         // Elevate starts the program a module runs in again, as administrator,
         // with HIEW's /O option; the helper names the editor to the module.
         if let Ok(editor) = std::env::current_exe() {
             process.env(wire::EDITOR_VARIABLE, editor);
         }
-        if is_portable_helper(helper) {
+        if *helper == Helper::Rebuilt {
+            process.args([
+                hiewbie_native_plugin::hem::WORKER,
+                hiewbie_native_plugin::AUTHORIZE,
+            ]);
+        }
+        if helper.is_portable() {
             process
                 .arg(hiewbie_hem::portable::ARGUMENT)
                 .arg(policy.encode().map_err(|error| error.to_string())?);
@@ -196,7 +234,7 @@ impl LoadingSession {
         }
         let mut child = process
             .spawn()
-            .map_err(|error| format!("cannot start {}: {error}", helper.display()))?;
+            .map_err(|error| format!("cannot start {}: {error}", program.display()))?;
         let (Some(input), Some(mut output)) = (child.stdin.take(), child.stdout.take()) else {
             let _ = child.kill();
             return Err("the helper has no pipes".into());
@@ -233,7 +271,7 @@ impl LoadingSession {
                 load_notes: Vec::new(),
                 unload_notes: Vec::new(),
                 gates: Vec::new(),
-                portable: is_portable_helper(helper),
+                portable: helper.is_portable(),
                 file_grants: BTreeMap::new(),
                 document_grant: None,
                 document_output: None,
@@ -245,6 +283,10 @@ impl LoadingSession {
                 peer_only: false,
                 memory: None,
             }),
+            pointer_bits: match helper {
+                Helper::Original(_) => 32,
+                Helper::Rebuilt => usize::BITS as u8,
+            },
             peer_count: peer_paths.len(),
             hello: false,
             loaded: false,
@@ -260,7 +302,10 @@ impl LoadingSession {
             .as_ref()
             .map_or(0, |session| session.peers.len());
         if !self.hello {
-            "Starting the isolated helper".into()
+            match self.pointer_bits {
+                32 => "Starting the isolated helper".into(),
+                _ => "Starting a process for the module".into(),
+            }
         } else if !self.loaded {
             "Registering the module".into()
         } else {
@@ -299,9 +344,10 @@ impl LoadingSession {
                     protocol,
                     pointer_bits,
                 }) => {
-                    if protocol != wire::PROTOCOL || pointer_bits != 32 {
+                    let wanted = self.pointer_bits;
+                    if protocol != wire::PROTOCOL || pointer_bits != wanted {
                         return Err(format!(
-                            "the helper speaks protocol {protocol} with {pointer_bits}-bit pointers; this editor needs protocol {} with 32-bit pointers",
+                            "the helper speaks protocol {protocol} with {pointer_bits}-bit pointers; this editor needs protocol {} with {wanted}-bit pointers",
                             wire::PROTOCOL
                         ));
                     }
@@ -416,7 +462,7 @@ impl Session {
     /// its Hem2Hem calls. Calls during loading get an error result, because no
     /// invocation is under way.
     pub(crate) fn start(
-        helper: &Path,
+        helper: &Helper,
         module: &Path,
         peers: &[PathBuf],
         policy: &ResourcePolicy,
@@ -1266,8 +1312,13 @@ mod tests {
         crate::test_script::write_script(&helper, "#!/bin/sh\nexec sleep 60\n");
         std::fs::write(&module, b"fixture").unwrap();
 
-        let loading =
-            LoadingSession::start(&helper, &module, &[], &ResourcePolicy::default()).unwrap();
+        let loading = LoadingSession::start(
+            &Helper::Original(helper),
+            &module,
+            &[],
+            &ResourcePolicy::default(),
+        )
+        .unwrap();
         assert_eq!(loading.stage(), "Starting the isolated helper");
         let started = Instant::now();
         loading.cancel();

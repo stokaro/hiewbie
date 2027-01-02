@@ -278,7 +278,9 @@ impl<S: ByteSource> Ui<S> {
                     .step(0, if forward { 2 } else { -2 }, &pixels.grid);
                 Some(UiAction::Continue)
             }
-            ListGesture::Close => None,
+            ListGesture::Close => {
+                self.resident_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE))
+            }
         }
     }
 

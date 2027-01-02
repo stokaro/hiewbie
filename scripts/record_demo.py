@@ -247,7 +247,7 @@ def capture(directory, binary, freebsd) -> Iterator[Scene]:
         yield from press(b"\r", "Enter  ·  Apply the preview to the pending edit", ("Enter", "Stage patch"))
         session.send(ESC, "Close assembler")
         yield from press(b"\x15", "Ctrl+U  ·  Review original and replacement bytes",
-                         ("Ctrl+U", "Review changes"), 3300, expect_output=b"Pending patches", visible="Pending patches")
+                         ("Ctrl+U", "Review changes"), 3300, expect_output=b"Was at", visible="Was at   Now at")
         session.send(ESC, "Close review")
         session.expect_file(binary.read_bytes())
         yield from press(F9, "F9  ·  Save the copy and see the new instruction", ("F9", "Save changes"), 3300,

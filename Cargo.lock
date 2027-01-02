@@ -1750,6 +1750,8 @@ dependencies = [
 name = "hiewbie-native-plugin"
 version = "0.3.0"
 dependencies = [
+ "hiewbie-hem",
+ "tempfile",
  "windows-sys 0.101.0",
 ]
 

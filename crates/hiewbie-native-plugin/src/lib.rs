@@ -1,6 +1,8 @@
 //! Native library loading and the version 1 read-only analysis ABI.
 
 #[cfg(any(unix, windows))]
+pub mod hem;
+#[cfg(any(unix, windows))]
 pub mod loader;
 
 pub const WORKER: &str = "--native-plugin-worker";

@@ -107,6 +107,7 @@ export const records = {
   C: { form: 'C offset length command text', does: 'A row that runs a command of the editor on a range. `C - -` runs it without one.', more: `${abi}#row-commands` },
   S: { form: 'S column length style', does: 'Gives a part of the row before it a style: `heading`, `dim`, `good`, `warning` or `error`.' },
   L: { form: 'L column length offset length', does: 'Gives a part of the row before it a range of its own.' },
+  D: { form: 'D path type value', does: 'Says which field of a parser the row before it shows. The view then finds the field at the cursor.', more: `${abi}#parsed-fields` },
   U: { form: 'U key reason', does: 'Dims a function key of the plugin and says why.' },
   X: { form: 'X reason', does: 'The whole report: why the plugin has no answer for this input.' },
 };

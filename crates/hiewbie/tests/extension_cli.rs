@@ -32,7 +32,12 @@ mod toy_machine_images;
 const NOP_ID: &str = "int3-to-nop";
 
 fn invoke(directory: &Path, arguments: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_hiewbie"))
+    command(directory, arguments).output().unwrap()
+}
+
+fn command(directory: &Path, arguments: &[&str]) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_hiewbie"));
+    command
         .current_dir(directory)
         .env("XDG_CONFIG_HOME", directory)
         .env("XDG_STATE_HOME", directory)
@@ -43,9 +48,8 @@ fn invoke(directory: &Path, arguments: &[&str]) -> Output {
         .env_remove("NO_PROXY")
         .env_remove("no_proxy")
         .stdin(Stdio::null())
-        .args(arguments)
-        .output()
-        .unwrap()
+        .args(arguments);
+    command
 }
 
 fn example(name: &str) -> PathBuf {
@@ -1485,6 +1489,139 @@ fn a_program_needs_a_decision_too() {
     );
     let other = refusal(&running(&["--extension-allow", "rm"]));
     assert!(other.contains("names sort, diec"), "{other}");
+}
+
+/// A file of the folder `plugins`.
+#[cfg(unix)]
+fn plugin(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../plugins/{name}"))
+}
+
+/// The path, type, value, offset and length of every field.
+#[cfg(unix)]
+fn parsed(report: &Value) -> Vec<[String; 5]> {
+    let text = |value: &Value| value.as_str().unwrap_or("-").to_owned();
+    let rows = report["view"].as_array().unwrap().iter();
+    rows.map(|row| {
+        let (field, target) = (&row["field"], &row["target"]);
+        [
+            text(&field["path"]),
+            text(&field["type"]),
+            text(&field["value"]),
+            text(&target["offset"]),
+            text(&target["length"]),
+        ]
+    })
+    .collect()
+}
+
+// NTFS would reserve the whole length.
+#[cfg(unix)]
+#[test]
+fn a_description_reads_a_small_part_of_a_large_file() {
+    use std::io::{Seek as _, SeekFrom, Write as _};
+
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let parcel = fs::read(plugin("ksy/tests/parcel.bin")).unwrap();
+    // A sparse file of 5 GiB with the format near its end.
+    let start = 5 * (1 << 30) - 4096_u64;
+    let mut file = fs::File::create(root.join("large.bin")).unwrap();
+    file.set_len(start + 4096).unwrap();
+    file.seek(SeekFrom::Start(start)).unwrap();
+    file.write_all(&parcel).unwrap();
+    drop(file);
+    let (module, schema) = (plugin("ksy/ksy.hxe"), plugin("ksy/tests/parcel.ksy"));
+    let schema = format!("schema={}", schema.display());
+    let offset = format!("{start:x}");
+    let json = report(&invoke(
+        root,
+        &[
+            "--run-extension",
+            module.to_str().unwrap(),
+            "--extension-argument",
+            &schema,
+            "--extension-argument",
+            "start=Cursor",
+            "--offset",
+            &offset,
+            "--json",
+            "large.bin",
+        ],
+    ));
+    assert_eq!(json["document"]["length"], (start + 4096).to_string());
+    assert!(json["document"]["modified"].is_string());
+    assert_eq!(json["arguments"][1]["value"], "Cursor");
+    let digest = json["arguments"][0]["sha256"].as_str().unwrap();
+    assert_eq!(digest, artifact_hash(&plugin("ksy/tests/parcel.ksy")));
+    let fields = parsed(&json);
+    let field = |path: &str| {
+        let found = fields.iter().find(|field| field[0] == path);
+        found.unwrap_or_else(|| panic!("no {path}")).clone()
+    };
+    let at = |offset: u64| (start + offset).to_string();
+    assert_eq!(field("number")[1..], ["u2be", "4660 (0x1234)", &at(8), "2"]);
+    assert_eq!(
+        field("items[1].code")[1..],
+        ["u2le:codes", "9, without a name", &at(0x15), "2"]
+    );
+    assert_eq!(field("total")[1..], ["value", "10 (0xA)", "-", "-"]);
+}
+
+#[cfg(unix)]
+#[test]
+fn an_external_parser_gives_fields_by_the_same_contract() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let mut wav = b"RIFF\x28\0\0\0WAVEfmt \x10\0\0\0\x01\0\x02\0".to_vec();
+    wav.extend(44100_u32.to_le_bytes());
+    wav.extend(176_400_u32.to_le_bytes());
+    wav.extend([4, 0, 16, 0]);
+    wav.extend(b"data\x04\0\0\0\x01\x02\x03\x04");
+    fs::write(root.join("tone.wav"), &wav).unwrap();
+    let module = plugin("parser-output/parser-output.hxe");
+    let programs = plugin("parser-output/tests");
+    let path = std::env::join_paths(
+        std::iter::once(programs).chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
+    )
+    .unwrap();
+    let run = |file: &str, more: &[&str]| {
+        let arguments = ["--run-extension", module.to_str().unwrap(), file];
+        command(root, &[&arguments[..], more].concat())
+            .env("PATH", &path)
+            .output()
+            .unwrap()
+    };
+    let refused = refusal(&run("tone.wav", &["--json"]));
+    assert!(refused.contains("was not allowed to run"), "{refused}");
+
+    let allowed = ["--extension-allow", "hiewbie-parser", "--json"];
+    let json = report(&run("tone.wav", &allowed));
+    assert_eq!(json["message"], "12 fields");
+    let fields = parsed(&json);
+    let expected = [
+        ["_root", "wav.py_1.0", "", "-", "-"],
+        ["riff", "id", "RIFF", "0", "4"],
+        ["size", "u4le", "40", "4", "4"],
+        ["wave", "id", "WAVE", "8", "4"],
+        ["chunks[0]", "chunk", "fmt", "12", "24"],
+        ["chunks[0].size", "u4le", "16", "16", "4"],
+        ["chunks[0].format", "u2le", "1", "20", "2"],
+        ["chunks[0].channels", "u2le", "2", "22", "2"],
+        ["chunks[0].rate", "u4le", "44100", "24", "4"],
+        ["chunks[0].bits", "u2le", "16", "34", "2"],
+        ["chunks[1]", "chunk", "data", "36", "12"],
+        ["chunks[1].size", "u4le", "4", "40", "4"],
+    ];
+    assert_eq!(fields, expected.map(|field| field.map(str::to_owned)));
+
+    // A file that ends early is never shown as complete.
+    fs::write(root.join("short.wav"), &wav[..30]).unwrap();
+    let json = report(&run("short.wav", &allowed));
+    assert_eq!(
+        json["message"],
+        "Incomplete: chunks[0].bits: the file ends at 1E"
+    );
 }
 
 #[test]

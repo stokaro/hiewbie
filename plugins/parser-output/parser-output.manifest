@@ -1,0 +1,19 @@
+hiewbie-extension 4
+kind=plugin
+id=parser-output
+name=Fields of an external parser
+version=1.0.0
+input=document
+program=hiewbie-parser {document}
+command=open:-:Fields of an external parser:Run hiewbie-parser and show the fields that it prints
+placement=open:index,main,context
+applies=open:document,idle
+help=Runs the program hiewbie-parser from PATH and shows the fields
+help=that it prints. Any parser can be that program: a script that
+help=calls the real one and prints a line for each field.
+help=
+help=The program gets a copy of the open file with your changes
+help=that are not saved yet. Run the command again after an edit.
+help=
+help=Enter goes to the bytes of a field. The list begins at the
+help=field at the cursor. Use n and p to change pages.

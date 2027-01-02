@@ -95,6 +95,8 @@ pub(super) enum HemAvailability {
     Qualified(QualifiedModule),
     #[cfg(not(windows))]
     BestEffort,
+    /// A module that was built from source for this system.
+    Rebuilt,
     #[cfg_attr(windows, allow(dead_code))]
     Unavailable(String),
 }
@@ -108,6 +110,7 @@ impl HemAvailability {
             Self::Qualified(_) => "Qualified",
             #[cfg(not(windows))]
             Self::BestEffort => "Best effort",
+            Self::Rebuilt => "Rebuilt",
             Self::Unavailable(_) => "Unavailable",
         }
     }
@@ -123,6 +126,7 @@ impl HemAvailability {
             ),
             #[cfg(not(windows))]
             Self::BestEffort => "Best effort portable HEM: no parity or support claim; the generic restricted policy applies".into(),
+            Self::Rebuilt => "Built for this system: it runs with your rights, outside any sandbox".into(),
             Self::Unavailable(reason) => format!("Unavailable: {reason}"),
         }
     }
@@ -147,8 +151,10 @@ pub(super) struct HemModules {
     /// Invalid portable-resource settings fall back to defaults; keep that
     /// fact visible in the HEM catalog after the startup notice disappears.
     pub(super) policy_warning: Option<String>,
-    /// Set when a module ends. It shared the console and may have written
-    /// to it, so the next frame repaints the whole screen.
+    /// Set when a module ends on Windows. It shared the console and may have
+    /// written to it, so the next frame repaints the whole screen. Elsewhere
+    /// a module has no terminal, and the repaint would ask the terminal for
+    /// its cursor and end the editor when no answer comes.
     pub(super) repaint: bool,
     /// Modules that hooked a console function of the helper's program and
     /// stay loaded, as every module stays loaded in HIEW.
@@ -275,11 +281,20 @@ impl HemModules {
     /// Whether a module can run on this host. F11 lists the others only
     /// with F5 Hidden.
     pub(super) fn offered(&self, index: usize) -> bool {
-        self.unavailable.is_none()
-            && self
-                .files
-                .get(index)
-                .is_some_and(|file| !matches!(file.availability, HemAvailability::Unavailable(_)))
+        self.files
+            .get(index)
+            .is_some_and(|file| self.problem(file).is_none())
+    }
+
+    /// Why a listed module cannot run. Only original modules need the helper.
+    fn problem<'a>(&'a self, file: &'a HemFile) -> Option<&'a str> {
+        match &file.availability {
+            HemAvailability::Rebuilt => None,
+            HemAvailability::Unavailable(reason) => {
+                Some(self.unavailable.as_deref().unwrap_or(reason))
+            }
+            _ => self.unavailable.as_deref(),
+        }
     }
 
     /// Whether a module is offered and not unloaded with F9: F11 shows its
@@ -297,7 +312,7 @@ impl HemModules {
         let file = self.files[index].clone();
         if let Some(mut resident) = self.take_resident(&file.path) {
             let _ = resident.session.unload();
-            self.repaint = true;
+            self.repaint = cfg!(windows);
         }
         self.unloaded.push(file.path);
         Ok(format!("Unloaded {}; F10 loads it again", file.file))
@@ -305,15 +320,12 @@ impl HemModules {
 
     /// F10 in F11: offer an unloaded module again.
     pub(super) fn load(&mut self, index: usize) -> Result<String, String> {
-        if let Some(reason) = &self.unavailable {
-            return Err(reason.clone());
-        }
         let file = self
             .files
             .get(index)
             .ok_or("The module is no longer listed")?;
-        if let HemAvailability::Unavailable(reason) = &file.availability {
-            return Err(reason.clone());
+        if let Some(reason) = self.problem(file) {
+            return Err(reason.to_owned());
         }
         if !self.unloaded.contains(&file.path) {
             return Err("The selected module is loaded".into());
@@ -592,6 +604,9 @@ impl HemModules {
     /// The detail line of a module row.
     pub(super) fn detail(&self, index: usize) -> Option<String> {
         let file = self.files.get(index)?;
+        if file.availability == HemAvailability::Rebuilt {
+            return Some(file.availability.detail());
+        }
         Some(match &self.unavailable {
             Some(reason) => format!("{}: {reason}", file.file),
             None => {
@@ -633,8 +648,23 @@ fn list_modules(directory: &Path, policy: &ResourcePolicy) -> std::io::Result<Ve
         let is_module = path
             .extension()
             .is_some_and(|extension| extension.eq_ignore_ascii_case("hem"));
-        if is_module && entry.file_type()?.is_file() {
-            let file = entry.file_name().to_string_lossy().into_owned();
+        if !entry.file_type()?.is_file() {
+            continue;
+        }
+        let file = entry.file_name().to_string_lossy().into_owned();
+        // The folder can have libraries that modules need; only a library
+        // with the export of a module is one.
+        if crate::native_plugin::is_library(&path) {
+            if let Some(availability) = inspect_library(&path) {
+                files.push(HemFile {
+                    path,
+                    file,
+                    availability,
+                });
+            }
+            continue;
+        }
+        if is_module {
             #[cfg(windows)]
             let availability = inspect_module(&path, &file, policy);
             #[cfg(not(windows))]
@@ -648,6 +678,17 @@ fn list_modules(directory: &Path, policy: &ResourcePolicy) -> std::io::Result<Ve
     }
     files.sort_by_key(|module| module.file.to_lowercase());
     Ok(files)
+}
+
+/// Whether a library of the folder is a module that was built for this system.
+/// Nothing runs: the file is only searched for the name of the export.
+fn inspect_library(path: &Path) -> Option<HemAvailability> {
+    let length = fs::metadata(path).ok()?.len();
+    if length > portable::MAX_MODULE_BYTES {
+        return None;
+    }
+    let bytes = fs::read(path).ok()?;
+    crate::native_plugin::is_rebuilt_hem(&bytes).then_some(HemAvailability::Rebuilt)
 }
 
 /// Reads and validates one PE32 x86 HEM file under its effective resource
@@ -678,6 +719,19 @@ fn read_module(
             "{file}: {} bytes, effective per-module limit is {} bytes; increase hem.portable.module_bytes or its artifact override",
             bytes.len(),
             effective.module_bytes
+        ));
+    }
+    if crate::native_plugin::is_rebuilt_hem(&bytes) {
+        if !primary {
+            return Err(format!(
+                "{file}: a module built for this system serves no other module"
+            ));
+        }
+        return Ok((
+            hex_digest(&digest),
+            true,
+            effective,
+            HemAvailability::Rebuilt,
         ));
     }
     let image = imports::read(&bytes).map_err(|error| format!("{file}: {error}"))?;
@@ -1383,9 +1437,7 @@ impl<S: ByteSource> Ui<S> {
         let Some(file) = self.hem.files.get(index) else {
             return Ok(None);
         };
-        if self.hem.unavailable.is_some()
-            || matches!(file.availability, HemAvailability::Unavailable(_))
-        {
+        if self.hem.problem(file).is_some() {
             let (path, base) = (file.path.clone(), preferred_base(&file.path));
             self.hem.facts_mut(&path).preferred_base = base;
             return Ok(None);
@@ -1401,17 +1453,14 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn prepare_hem(&mut self, index: usize, purpose: Purpose) -> Result<HemDialog, String> {
-        if let Some(reason) = &self.hem.unavailable {
-            return Err(reason.clone());
-        }
         let mut file = self
             .hem
             .files
             .get(index)
             .cloned()
             .ok_or("The module is no longer listed")?;
-        if let HemAvailability::Unavailable(reason) = &file.availability {
-            return Err(reason.clone());
+        if let Some(reason) = self.hem.problem(&file) {
+            return Err(reason.to_owned());
         }
         let (sha256, nx_compatible, resources, availability) =
             read_module(&file.path, &file.file, &self.hem.policy, true)?;
@@ -1555,7 +1604,8 @@ impl<S: ByteSource> Ui<S> {
                         }
                         return true;
                     }
-                    let loaded = hem_run::helper_path().and_then(|helper| {
+                    let rebuilt = file.availability == HemAvailability::Rebuilt;
+                    let loaded = hem_run::Helper::of(rebuilt).and_then(|helper| {
                         LoadingSession::start(&helper, &file.path, &[], &policy)
                     });
                     match loaded {
@@ -1712,6 +1762,7 @@ impl<S: ByteSource> Ui<S> {
             .iter()
             .find(|file| {
                 file.path != running
+                    && file.availability != HemAvailability::Rebuilt
                     && Path::new(&file.file)
                         .file_stem()
                         .is_some_and(|stem| stem.eq_ignore_ascii_case(&short_name))
@@ -1783,7 +1834,7 @@ impl<S: ByteSource> Ui<S> {
             .is_some_and(|returned| returned.result >= 0)
             .then(|| run.session.take_document_mtime())
             .flatten();
-        self.hem.repaint = true;
+        self.hem.repaint = cfg!(windows);
         let hooks = returned.map_or(0, |returned| returned.hooks) | run.hooks;
         let passed = returned.is_some() && hooks & PASSED_HOOKS != 0;
         let resident = passed && self.hem.resident.len() < MAX_RESIDENT;
@@ -2611,7 +2662,7 @@ fn render_menu(
 
 /// HIEW 8.63 marks a line wider than its window with this sign in the right
 /// margin.
-const CLIPPED: &str = "\u{25ba}";
+pub(super) const CLIPPED: &str = "\u{25ba}";
 
 /// A HEM Window as HIEW 8.63 draws it: a gray panel as wide as the longest
 /// line, as many lines as the screen has rows less eight, and the current line
@@ -2881,78 +2932,90 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, dialog: &HemDialog, erro
                 false,
             ));
             body_lines.push((String::new(), false));
-            #[cfg(windows)]
-            body_lines.extend([
-                (
-                    "It is native code. The helper process loads it with your".into(),
-                    false,
-                ),
-                (
-                    "rights and does not contain it: it can read and change your".into(),
-                    false,
-                ),
-                (
-                    "files and start programs. Its edits to this document and its".into(),
-                    false,
-                ),
-            ]);
-            #[cfg(not(windows))]
-            {
-                body_lines.push((format!("Status: {}", file.availability.row_label()), false));
-                match &file.availability {
-                    HemAvailability::Qualified(artifact) => body_lines.push((
-                        format!(
-                            "Exact {} artifact; recorded scenarios retain evidence.",
-                            artifact.name()
-                        ),
-                        false,
-                    )),
-                    HemAvailability::BestEffort => body_lines.push((
-                        "No parity or support claim for this artifact or scenario.".into(),
-                        false,
-                    )),
-                    HemAvailability::Unavailable(reason) => {
-                        body_lines.push((format!("Unavailable: {reason}"), false))
-                    }
+            if file.availability == HemAvailability::Rebuilt {
+                for line in [
+                    "It was built for this system. A process of its own loads it",
+                    "with your rights and does not contain it: it can read and",
+                    "change your files and start programs. Its edits to this",
+                    "document and its names still wait for your review.",
+                ] {
+                    body_lines.push((line.into(), false));
                 }
+            } else {
+                #[cfg(windows)]
                 body_lines.extend([
                     (
-                        "A separate interpreter applies the same bounded, restricted".into(),
+                        "It is native code. The helper process loads it with your".into(),
                         false,
                     ),
                     (
-                        "policy in either case. A failure stops that helper. Its".into(),
+                        "rights and does not contain it: it can read and change your".into(),
                         false,
                     ),
                     (
-                        "edits to this document and its names wait for your review.".into(),
+                        "files and start programs. Its edits to this document and its".into(),
                         false,
                     ),
                 ]);
-            }
-            #[cfg(windows)]
-            body_lines.push(("names still wait for your review.".into(), false));
-            // The same DEP states as F6 Info. Before the load this follows
-            // the module's mark; Info shows what the helper then reported.
-            #[cfg(windows)]
-            {
-                let dep = if *without_dep {
-                    wire::Dep::DisabledForCompatibility
-                } else {
-                    wire::Dep::Enabled
-                };
-                body_lines.push((format!("DEP for this load: {}", dep.label()), false));
-            }
-            #[cfg(not(windows))]
-            {
-                let _ = without_dep;
-                body_lines.push((
-                    format!(
-                        "DEP: {}; no DEP-equivalent protection.",
-                        wire::Dep::NotApplicable.label()
-                    ),
-                    false,
-                ));
+                #[cfg(not(windows))]
+                {
+                    body_lines.push((format!("Status: {}", file.availability.row_label()), false));
+                    match &file.availability {
+                        HemAvailability::Qualified(artifact) => body_lines.push((
+                            format!(
+                                "Exact {} artifact; recorded scenarios retain evidence.",
+                                artifact.name()
+                            ),
+                            false,
+                        )),
+                        HemAvailability::BestEffort => body_lines.push((
+                            "No parity or support claim for this artifact or scenario.".into(),
+                            false,
+                        )),
+                        HemAvailability::Rebuilt => {}
+                        HemAvailability::Unavailable(reason) => {
+                            body_lines.push((format!("Unavailable: {reason}"), false))
+                        }
+                    }
+                    body_lines.extend([
+                        (
+                            "A separate interpreter applies the same bounded, restricted".into(),
+                            false,
+                        ),
+                        (
+                            "policy in either case. A failure stops that helper. Its".into(),
+                            false,
+                        ),
+                        (
+                            "edits to this document and its names wait for your review.".into(),
+                            false,
+                        ),
+                    ]);
+                }
+                #[cfg(windows)]
+                body_lines.push(("names still wait for your review.".into(), false));
+                // The same DEP states as F6 Info. Before the load this follows
+                // the module's mark; Info shows what the helper then reported.
+                #[cfg(windows)]
+                {
+                    let dep = if *without_dep {
+                        wire::Dep::DisabledForCompatibility
+                    } else {
+                        wire::Dep::Enabled
+                    };
+                    body_lines.push((format!("DEP for this load: {}", dep.label()), false));
+                }
+                #[cfg(not(windows))]
+                {
+                    let _ = without_dep;
+                    body_lines.push((
+                        format!(
+                            "DEP: {}; no DEP-equivalent protection.",
+                            wire::Dep::NotApplicable.label()
+                        ),
+                        false,
+                    ));
+                }
             }
             if *purpose == Purpose::Info {
                 // Registration is the module's own code, so Info asks too.
