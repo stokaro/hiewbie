@@ -3,5 +3,12 @@
 version = 4
 
 [[package]]
+name = "hiewbie-decoder-guest"
+version = "0.3.0"
+
+[[package]]
 name = "hiewbie-gba"
-version = "2.0.0"
+version = "1.0.0"
+dependencies = [
+ "hiewbie-decoder-guest",
+]

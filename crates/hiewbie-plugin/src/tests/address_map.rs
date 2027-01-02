@@ -5,12 +5,12 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use hiewbie_core::address_map::{
-    AddressMap, AddressMaps, BankSelection, MapBank, MapCode, MapCpu, MapMirror, MapRange,
-    MapRequest, MapSlot, MapVector, RangeAccess,
+    AddressMap, AddressMaps, BankSelection, MapBank, MapCpu, MapMirror, MapRange, MapRequest,
+    MapSlot, MapVector, RangeAccess,
 };
 use hiewbie_core::extensions::{
-    AddressSpaceDeclaration, CodeDeclaration, Contribution, ContributionPoint, Contributions,
-    DecoderDeclaration, DecoderProfile, Signature,
+    AddressSpaceDeclaration, Contribution, ContributionPoint, Contributions, DecoderDeclaration,
+    DecoderProfile, Signature,
 };
 use hiewbie_core::instructions::ContributedName;
 
@@ -377,11 +377,7 @@ fn a_map_reply_can_name_the_processor_of_the_code_line() {
             unit: 1,
             pointer_unit: 1,
         }];
-        contributions.address_space.as_mut().unwrap().code =
-            code.map(|code| match code.strip_prefix("hiewbie.") {
-                Some(name) => CodeDeclaration::BuiltIn(MapCode::parse_built_in(name).unwrap()),
-                None => CodeDeclaration::Decoder(code.into()),
-            });
+        contributions.address_space.as_mut().unwrap().code = code.map(str::to_owned);
         Guest {
             decode: Some(i32_const(0)),
             manifest_contributions: contributions,
@@ -405,11 +401,6 @@ fn a_map_reply_can_name_the_processor_of_the_code_line() {
         ("C new old\n", Some("toy"), "expected C <profile> or C -"),
         ("C \n", Some("toy"), "expected C <profile> or C -"),
         ("C\n", Some("toy"), "a record is not"),
-        (
-            "C new\n",
-            Some("hiewbie.arm:armv4t"),
-            "a C record names a profile of the plugin",
-        ),
         ("C new\nC new\n", Some("toy"), "two C records"),
         ("C -\nC new\n", Some("toy"), "two C records"),
     ] {

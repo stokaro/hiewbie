@@ -19,6 +19,8 @@ mod ebc;
 mod ebpf;
 #[path = "../../../plugins/gameboy/src/decode.rs"]
 mod gameboy;
+#[path = "../../../plugins/gba/src/decode.rs"]
+mod gba;
 #[path = "../../../plugins/huc6280/src/decode.rs"]
 mod huc6280;
 #[path = "../../../plugins/ia64/src/decode.rs"]
@@ -68,7 +70,7 @@ struct Decoder {
     profiles: usize,
 }
 
-const DECODERS: [Decoder; 33] = [
+const DECODERS: [Decoder; 35] = [
     Decoder {
         decode: riscv::decode,
         profile: riscv::profile,
@@ -203,6 +205,19 @@ const DECODERS: [Decoder; 33] = [
         profile: |_, _, _, _| -1,
         longest: 3,
         profiles: 2,
+    },
+    Decoder {
+        decode: gba::arm,
+        // The ARM7TDMI has one version, and its files name no machine.
+        profile: |_, _, _, _| -1,
+        longest: 4,
+        profiles: 0,
+    },
+    Decoder {
+        decode: gba::thumb,
+        profile: |_, _, _, _| -1,
+        longest: 4,
+        profiles: 0,
     },
     Decoder {
         decode: pic::pic16,

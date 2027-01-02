@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate known-answer vectors for the ARMv4T version of the ARM decoder.
+"""Generate known-answer vectors for the decoder of the gba plugin.
 
     scripts/generate_armv4t_vectors.py --prefix arm-none-eabi- \\
         --output tests/fixtures/armv4t-decode.tsv

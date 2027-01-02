@@ -13,7 +13,7 @@ use std::str::FromStr;
 
 use crate::FileOffset;
 use crate::extensions::Signature;
-use crate::instructions::{ArmRevision, ContributedName, DecodeMode};
+use crate::instructions::ContributedName;
 
 /// The most ranges of one map: `R` and `M` records together.
 pub const MAX_MAP_RANGES: usize = 256;
@@ -51,61 +51,12 @@ pub struct ContributedAddressSpace {
     /// The `format=` signatures of the plugin. A file that one of them
     /// matches and that no built-in format claims uses the map by itself.
     pub signatures: Vec<Signature>,
-    /// The decoder that Code uses while the map applies and the user chose
-    /// no architecture.
-    pub code: Option<MapCode>,
+    /// The plugin's decoder that Code uses while the map applies and the
+    /// user chose no architecture.
+    pub code: Option<ContributedName>,
     /// The short format name of the `label=` line, which the Hex title shows
     /// while the map applies.
     pub label: Option<String>,
-}
-
-/// What the `code=` line of a map names: a decoder of the plugin, or one of the
-/// editor, such as `hiewbie.arm:armv4t`.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct MapCode {
-    pub mode: DecodeMode,
-    /// The version of ARM that the code is for, with a decoder of the editor.
-    pub arm_revision: Option<ArmRevision>,
-}
-
-impl MapCode {
-    /// A decoder of the plugin.
-    #[must_use]
-    pub const fn contributed(name: ContributedName) -> Self {
-        Self {
-            mode: DecodeMode::Contributed(name),
-            arm_revision: None,
-        }
-    }
-
-    /// Read a name after `hiewbie.`: `<decoder>` or `<decoder>:<ARM version>`.
-    pub fn parse_built_in(text: &str) -> Result<Self, String> {
-        let (decoder, revision) = match text.split_once(':') {
-            Some((decoder, revision)) => (decoder, Some(revision)),
-            None => (text, None),
-        };
-        let mode = match decoder.parse() {
-            // Only the name that the editor shows, and no other spelling of it.
-            Ok(
-                mode @ (DecodeMode::X86_16
-                | DecodeMode::X86_32
-                | DecodeMode::X86_64
-                | DecodeMode::Arm
-                | DecodeMode::Thumb
-                | DecodeMode::Aarch64),
-            ) if mode.to_string() == decoder => mode,
-            _ => {
-                return Err(
-                    "after hiewbie. comes x86-16, x86-32, x86-64, arm, thumb or aarch64".into(),
-                );
-            }
-        };
-        let arm_revision = revision.map(str::parse::<ArmRevision>).transpose()?;
-        if arm_revision.is_some() && !matches!(mode, DecodeMode::Arm | DecodeMode::Thumb) {
-            return Err(format!("{mode} has no version of ARM"));
-        }
-        Ok(Self { mode, arm_revision })
-    }
 }
 
 impl ContributedAddressSpace {
@@ -646,13 +597,7 @@ pub fn check_map(request: &MapRequest<'_>, map: &AddressMap) -> Result<(), &'sta
     }
     match (map.cpu, space.code) {
         (MapCpu::Default, _) | (MapCpu::Other, Some(_)) => {}
-        (
-            MapCpu::Profile(profile),
-            Some(MapCode {
-                mode: DecodeMode::Contributed(decoder),
-                ..
-            }),
-        ) if profile.is_profile_of(decoder) => {}
+        (MapCpu::Profile(profile), Some(decoder)) if profile.is_profile_of(decoder) => {}
         (_, None) => return Err("a C record needs a code= line"),
         (MapCpu::Profile(_), Some(_)) => {
             return Err("a C record names a processor of another decoder than the code= line");
