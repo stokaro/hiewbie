@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "hiewbie-decoder-guest"
-version = "0.3.0"
+version = "0.4.0"
 
 [[package]]
 name = "hiewbie-huc6280"
@@ -16,7 +16,7 @@ dependencies = [
 
 [[package]]
 name = "hiewbie-mos6502-decoder"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "hiewbie-decoder-guest",
 ]
