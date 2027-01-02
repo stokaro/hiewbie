@@ -1379,6 +1379,10 @@ main ── nightly.py start ── newest commit with all checks of a release
 - `start` goes back from the head of `main`, up to 40 commits, to the first one for which
   [`release_candidate.py`](../build/release_candidate.py) finds a green run of every workflow that a
   release needs. When that commit is already published, nothing is built.
+- On `main` the [checks of the terminal applications](../.github/workflows/terminal-applications.yml) start only
+  after a change of the terminal. When a commit has every other check and no run of this one, `start` runs
+  it on the branch `nightly-build` and waits. The build stops when it fails.
+- When newer commits exist and none of them can be built, the run stays green and has a warning with the reason.
 - A workflow can only start on a branch or a tag. `start` therefore puts the branch `nightly-build` on the
   commit and starts the workflow there. The build is the [release candidate](#release-candidates), with
   signed and notarized macOS archives, the replays on the oldest supported systems and `verify-release`.
