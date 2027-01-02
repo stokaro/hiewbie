@@ -15235,6 +15235,8 @@ mod native_encoding_tests;
 mod block_xor_tests;
 #[path = "compare_tests.rs"]
 mod compare_tests;
+#[path = "parser_fields_tests.rs"]
+mod parser_fields_tests;
 #[path = "patches_tests.rs"]
 mod patches_tests;
 

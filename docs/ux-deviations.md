@@ -4067,7 +4067,7 @@ each run and Info shows the result. HIEW 8.63 lists only HEM modules.
 
 ### F11-13
 
-**Pending.** Put `hemkeys.ini` into the HEM folder and press F11 and a letter
+**Approved by the owner on 2027-01-01.** Put `hemkeys.ini` into the HEM folder and press F11 and a letter
 ([#1793](https://github.com/stokaro/hiewbie/issues/1793)). The format, the place of the letter in
 the row and the run are those of [HIEW 8.63](reference/hiew-8.63.md#letters-for-hem-modules).
 Hiewbie differs in three places:
@@ -4079,6 +4079,29 @@ Hiewbie differs in three places:
 
 Tests: [`a_letter_runs_the_module_as_enter_on_its_row_does`](../crates/hiewbie/src/terminal/hem_tests.rs),
 [`a_letter_runs_an_installed_plugin`](../crates/hiewbie/src/terminal/extensions_tests.rs).
+
+### F11-14
+
+**Approved by the owner on 2027-01-01**, for [#254](https://github.com/stokaro/hiewbie/issues/254). HIEW 8.63 shows the fields of the formats
+that it knows, and the HEM module Kiewtai adds formats that were compiled into it. In hiewbie the plugin `ksy`
+reads a `.ksy` description from a file. It knows a [part of the Kaitai Struct
+language](../plugins/ksy/README.md#what-a-description-can-have), and another key in a description is an error with its line. Its
+view stays beside the editor:
+
+```text
+ 00000000:  50 41 52 43-01 00 02 00 ╔══════════════ Fields ══════════════╗
+ 00000010:  ...                     ║ 00000000 parcel                    ║
+                                    ║ 00000000   magic = 50 41 52 43     ║
+                                    ║ 00000004   version = 1             ║
+                                    ║ 0000000B   items = 2 elements      ║
+                                    ║ 0000000B     items[0]: item        ║
+                                    ║ 0000000B       code = note (1)     ║
+                                    ╚═════════════ 21 rows ══════════════╝
+```
+
+A view with parsed fields opens at the smallest field with the byte at the cursor and follows the cursor. Other
+views open at their first row, as before. Tests:
+[`parser_fields_tests.rs`](../crates/hiewbie/src/terminal/parser_fields_tests.rs).
 
 ## H21 header comparisons
 

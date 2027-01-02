@@ -108,6 +108,15 @@
     "imageSha256": "2e92103bfa02be71a4b57909b6658691614759e5b830834a278e9da52e765c6b"
   },
   {
+    "id": "ksy",
+    "caption": "The fields of a made-up format, and the one at the cursor, by a Kaitai Struct description.",
+    "width": 888,
+    "height": 733,
+    "version": "hiewbie 0.3.0 (82d102ebaa)",
+    "hxeSha256": "63de9f472d7d00ccced77a22b2941177a2794752fc60c6f79931a4c4a9392bad",
+    "imageSha256": "06c8fdcb709ef8503b421bf80b050df1578dbc3fbc1397cd31cd5b80af5135e7"
+  },
+  {
     "id": "loongarch",
     "caption": "The LoongArch decoder shows instructions from a small generated code sample.",
     "width": 888,
@@ -187,6 +196,15 @@
     "version": "hiewbie 0.3.0 (28f8fbcfc2)",
     "hxeSha256": "7d3950dd9805992f346354037e4181feff31eb2320928f064da3ac51ae481c7b",
     "imageSha256": "afe911bf42f1b5b8a6599d637b717923378b33c1f09be6efb75522b85e9ac8b4"
+  },
+  {
+    "id": "parser-output",
+    "caption": "The chunks of a WAV file, as a small Python script prints them.",
+    "width": 888,
+    "height": 733,
+    "version": "hiewbie 0.3.0 (82d102ebaa)",
+    "hxeSha256": "1c408495934f30f984e0f942114c02c9435ebf0ef601033f784ce93b7acdeb87",
+    "imageSha256": "d676d5cdc3cd8ae2426bf21fb5f1263e9291d65c9023cae5feee15877cf22a13"
   },
   {
     "id": "pdp11",

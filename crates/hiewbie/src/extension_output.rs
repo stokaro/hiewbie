@@ -7,6 +7,7 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
+use std::time::UNIX_EPOCH;
 
 use hiewbie::file::{self, FileSource, SaveError, SaveJob};
 use hiewbie_core::annotations::MarkColor;
@@ -18,6 +19,7 @@ use hiewbie_core::formats::FileRange;
 use hiewbie_core::{Command, Document, Editor, FileOffset, ViewMode};
 use hiewbie_plugin::{Given, MAX_PROGRESS_CHARS, Plugin, Report, ViewSize};
 use serde::Serialize;
+use sha2::{Digest as _, Sha256};
 
 use crate::extension_program::program_name;
 use crate::extension_run::{self, Choice, Outside, PendingRun, RunSource};
@@ -87,7 +89,7 @@ fn load_service(path: &Path) -> Result<Plugin, String> {
 fn argument_values(
     manifest: &AnalysisManifest,
     given: &[(String, String)],
-) -> Result<Vec<Vec<u8>>, String> {
+) -> Result<(Vec<String>, Vec<Vec<u8>>), String> {
     let mut texts = manifest.default_arguments();
     for (id, text) in given {
         let index = manifest
@@ -105,12 +107,13 @@ fn argument_values(
     }
     let mut read_file = |_, path: &str, limit| extension_run::read_argument_file(path, limit);
     let values = manifest.argument_values(&texts, &mut read_file);
-    values.map_err(|(index, error)| {
+    let values = values.map_err(|(index, error)| {
         format!(
             "{error}; give it with --extension-argument {}=VALUE",
             manifest.arguments[index].id
         )
-    })
+    })?;
+    Ok((texts, values))
 }
 
 #[derive(Clone, Copy, Serialize)]
@@ -259,7 +262,8 @@ pub(super) fn run(
             manifest.name
         ));
     }
-    let arguments = argument_values(&manifest, &request.arguments)?;
+    let (texts, arguments) = argument_values(&manifest, &request.arguments)?;
+    let given = ArgumentRow::all(&manifest, &texts, &arguments);
     select_input(editor, &manifest, request.block.as_ref())?;
     if manifest.names && !member_run {
         load_names(editor)?;
@@ -390,7 +394,16 @@ pub(super) fn run(
             })
         }
     };
-    let mut result = Output::new(&manifest, (base, input_len), &report, edit, derived);
+    let document = DocumentRow::new(editor.document());
+    let mut result = Output::new(
+        &manifest,
+        given,
+        document,
+        (base, input_len),
+        &report,
+        edit,
+        derived,
+    );
     result.member = editor.member_origin().map(|origin| MemberRow {
         source: RangeRow::new(origin.source.offset.get(), origin.source.len),
         offsets: if origin.view.logical() {
@@ -484,6 +497,9 @@ struct Output<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     member: Option<MemberRow>,
     extension: ExtensionRow<'a>,
+    /// The answers to the questions of the module, by their ID.
+    arguments: Vec<ArgumentRow<'a>>,
+    document: DocumentRow,
     input: InputRow,
     message: Option<&'a str>,
     /// Why the last request or program failed.
@@ -538,6 +554,60 @@ struct InputRow {
     range: RangeRow,
 }
 
+#[derive(Serialize)]
+struct ArgumentRow<'a> {
+    id: &'a str,
+    value: &'a str,
+    /// The content of a file, which its name does not tell.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sha256: Option<String>,
+}
+
+impl<'a> ArgumentRow<'a> {
+    /// `content` is what the module got for the argument.
+    fn all(manifest: &'a AnalysisManifest, texts: &'a [String], contents: &[Vec<u8>]) -> Vec<Self> {
+        let arguments = manifest.arguments.iter().zip(texts).zip(contents);
+        arguments
+            .map(|((argument, value), content)| {
+                let file = matches!(argument.kind, ArgumentKind::File | ArgumentKind::LargeFile);
+                Self {
+                    id: &argument.id,
+                    value,
+                    sha256: (file && !value.is_empty()).then(|| {
+                        Sha256::digest(content)
+                            .iter()
+                            .map(|byte| format!("{byte:02x}"))
+                            .collect()
+                    }),
+                }
+            })
+            .collect()
+    }
+}
+
+/// The state of the file that every range belongs to. The run ends with an
+/// error when the file changes meanwhile.
+#[derive(Serialize)]
+struct DocumentRow {
+    length: String,
+    /// Nanoseconds since 1970 as decimal text. A member of an archive has none.
+    modified: Option<String>,
+}
+
+impl DocumentRow {
+    fn new(document: &Document<FileSource>) -> Self {
+        let source = document.source();
+        let modified = (!source.is_member())
+            .then(|| source.display_metadata().ok()?.0.modified().ok())
+            .flatten()
+            .and_then(|time| time.duration_since(UNIX_EPOCH).ok());
+        Self {
+            length: document.len().to_string(),
+            modified: modified.map(|time| time.as_nanos().to_string()),
+        }
+    }
+}
+
 /// File offsets and lengths as decimal text: a JSON number loses digits above
 /// 2^53 in many readers.
 #[derive(Serialize)]
@@ -590,6 +660,17 @@ struct ViewRow<'a> {
     target: Option<RangeRow>,
     command: Option<String>,
     parts: Vec<PartRow>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    field: Option<FieldRow<'a>>,
+}
+
+/// The parsed field of a row.
+#[derive(Serialize)]
+struct FieldRow<'a> {
+    path: &'a str,
+    #[serde(rename = "type")]
+    kind: &'a str,
+    value: &'a str,
 }
 
 #[derive(Serialize)]
@@ -657,6 +738,8 @@ impl EditRow {
 impl<'a> Output<'a> {
     fn new(
         manifest: &'a AnalysisManifest,
+        arguments: Vec<ArgumentRow<'a>>,
+        document: DocumentRow,
         (base, input_len): (FileOffset, u64),
         report: &'a Report,
         proposed_edit: Option<EditRow>,
@@ -668,6 +751,8 @@ impl<'a> Output<'a> {
             schema_version: SCHEMA_VERSION,
             member: None,
             extension: ExtensionRow::new(manifest),
+            arguments,
+            document,
             input: InputRow {
                 kind: match manifest.input {
                     Input::Block => "block",
@@ -709,6 +794,11 @@ impl<'a> Output<'a> {
                             target: range(part.link.0, part.link.1),
                         })
                         .collect(),
+                    field: row.field.as_ref().map(|field| FieldRow {
+                        path: &field.path,
+                        kind: &field.kind,
+                        value: &field.value,
+                    }),
                 })
                 .collect(),
             proposed_edit,
@@ -743,6 +833,15 @@ impl<'a> Output<'a> {
                     (Some(target), None) => writeln!(output, "    Target: {target}")?,
                     (None, Some(command)) => writeln!(output, "    Command: {command}")?,
                     (None, None) => {}
+                }
+                if let Some(field) = &row.field {
+                    writeln!(
+                        output,
+                        "    Field: {} ({}) {}",
+                        escaped_text(field.path),
+                        escaped_text(field.kind),
+                        escaped_text(field.value)
+                    )?;
                 }
             }
         }

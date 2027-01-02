@@ -2007,6 +2007,7 @@ fn show_rows(ui: &mut Ui<MemorySource>, rows: &[TestRow]) {
             effect: None,
             styles: Vec::new(),
             parts: Vec::new(),
+            field: None,
         })
         .collect();
     ui.finish_extension_run(

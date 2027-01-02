@@ -1,0 +1,21 @@
+hiewbie-extension 4
+kind=plugin
+id=ksy
+name=Kaitai Struct fields
+version=1.0.0
+input=document
+argument=schema:file:Description (.ksy):
+argument=start:choice:The format begins at:File start|Cursor|Block
+command=open:schema,start:Fields of a .ksy description:Show the fields that a Kaitai Struct description finds
+placement=open:index,main,context
+applies=open:document,idle
+view=fields:open:Fields:structure
+subscribe=fields:cursor,revision
+help=Shows the fields that a Kaitai Struct description, a .ksy
+help=file, finds in the open file, with pending edits.
+help=
+help=Enter goes to the bytes of a field. The view selects the
+help=field at the cursor, and reads the file again after an edit.
+help=Use n and p to change pages.
+help=
+help=The format can begin at the cursor or be in a marked block.
