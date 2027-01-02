@@ -1176,6 +1176,9 @@ command_catalog! {
     Command::ViewControl(ViewControl::CodeRow) => "analysis.show-row", "Show the complete row", ["full instruction", "long line"],
         "Show the complete Decode row", Frontend,
         [] => Command::ViewControl(ViewControl::CodeRow);
+    Command::ViewControl(ViewControl::CompareFile) => "file.compare", "Compare with another file", ["diff", "two files", "versions"],
+        "Show the document and another file one above the other with their differences", Frontend,
+        [] => Command::ViewControl(ViewControl::CompareFile);
     Command::ViewControl(ViewControl::HighlightCode) => "view.highlight-code", "Highlight a text in Decode", ["same operand", "register", "mark text"],
         "Show every place on the screen that has the entered text", Frontend,
         [] => Command::ViewControl(ViewControl::HighlightCode);

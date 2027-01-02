@@ -9960,6 +9960,24 @@
    ]
   },
   {
+   "id": "view-edit-compare-the-file-with-another",
+   "where": [
+    {
+     "text": "View / edit"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Alt+D"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Compare the file with another one"
+    }
+   ]
+  },
+  {
    "id": "view-return-after-goto-search-or",
    "where": [
     {

@@ -107,6 +107,7 @@ mod windows_session_tests;
 mod alert_sound;
 mod clipboard;
 mod command_index;
+mod compare;
 mod field;
 mod file_history;
 mod file_picker;
@@ -926,7 +927,8 @@ fn run_session(
             let macro_wait = ui
                 .macro_wait(Instant::now())
                 .filter(|_| ui.screen_export.is_none());
-            let timeout = if ui.follow_pending()
+            let timeout = if ui.compare_pending()
+                || ui.follow_pending()
                 || ui.text_patch_pending()
                 || ui.hem_pending()
                 || ui.draft_is_behind()
@@ -1098,6 +1100,9 @@ fn run_session(
             }
             if ui.macro_replay.is_some() && ui.screen_export.is_none() {
                 ui.advance_macro();
+                continue 'draw;
+            }
+            if ui.step_compare() {
                 continue 'draw;
             }
             if ui.step_follower() {
@@ -1605,6 +1610,28 @@ fn run_session(
                         Err(error) => ui.patch_export_failed(error),
                     }
                 }
+            }
+            UiAction::OpenCompare => {
+                let current = ui.editor.document().source().path().to_path_buf();
+                let proposal = files.other_argument(&current);
+                ui.open_compare_prompt(proposal.as_deref());
+            }
+            UiAction::RefreshCompare => {
+                if let Some(Dialog::Compare(panel)) = ui.dialog.take() {
+                    if !ui.editor.document().is_dirty() && !ui.editor.is_editing() {
+                        files.refresh(&mut ui, false);
+                    }
+                    ui.resume_compare(panel);
+                }
+            }
+            UiAction::ExportCompare(path) => {
+                compare::export(
+                    &mut ui,
+                    &mut terminal,
+                    &mut guard,
+                    &mut deferred_input,
+                    &path,
+                )?;
             }
             UiAction::OpenPatchGroups => {
                 patch_groups::open(&mut ui, &mut terminal, &mut guard, &mut deferred_input)?;
@@ -2362,6 +2389,9 @@ enum UiAction {
     ExportPatch(PatchExportRequest),
     /// Compare the file with this patch and put its changes into the edit.
     ImportPatch(PathBuf),
+    OpenCompare,
+    RefreshCompare,
+    ExportCompare(PathBuf),
     OpenPatchGroups,
     StorePatchGroups,
     CancelPatchExport,
@@ -2587,6 +2617,7 @@ enum Dialog {
     References(Box<references::ReferenceBrowser>),
     InstructionRelocations(Box<relocations::Panel>),
     Patches(Box<patches::PatchBrowser>),
+    Compare(Box<compare::Panel>),
     PatchGroups(Box<patch_groups::Panel>),
     PeChecksum(Box<pe_checksum::ChecksumDialog>),
     SearchNotice(&'static str),
@@ -2695,6 +2726,8 @@ struct Ui<S: ByteSource> {
     /// What the file session offers the held-layer file commands.
     file_choices: file_history::FileChoices,
     annotation_visit: annotations::Visit,
+    /// The comparison that Alt+D opens again.
+    compare_return: Option<Box<compare::Panel>>,
     patch_groups: patch_groups::Visit,
     names_view: annotations::NamesView,
     /// The console attribute the Alt+M palette starts at: the last one chosen.
@@ -2888,6 +2921,7 @@ impl<S: ByteSource> Ui<S> {
             decoder_files: Vec::new(),
             file_choices: file_history::FileChoices::default(),
             annotation_visit: annotations::Visit::default(),
+            compare_return: None,
             patch_groups: patch_groups::Visit::default(),
             names_view: annotations::NamesView::default(),
             mark_attribute: 0x70,
@@ -3595,6 +3629,7 @@ impl<S: ByteSource> Ui<S> {
                 Some(Dialog::BlockRead(form)) => form.paste_limit(),
                 Some(Dialog::BlockWrite(form)) => form.paste_limit(),
                 Some(Dialog::Patches(browser)) => browser.paste_limit(),
+                Some(Dialog::Compare(panel)) => panel.paste_limit(),
                 Some(Dialog::PatchGroups(panel)) => panel.paste_limit(),
                 Some(Dialog::TextEncoding(picker)) => picker.paste_limit(),
                 Some(Dialog::TextPatch(panel)) => panel.paste_limit(),
@@ -3679,6 +3714,7 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::BlockRead(form)) => form.paste(data),
             Some(Dialog::BlockWrite(form)) => form.paste(data),
             Some(Dialog::Patches(browser)) => browser.paste(data),
+            Some(Dialog::Compare(panel)) => panel.paste(data),
             Some(Dialog::PatchGroups(panel)) => panel.paste(data),
             Some(Dialog::TextEncoding(picker)) => picker.paste(data, &self.text.encoding),
             Some(Dialog::TextPatch(panel)) => panel.paste(data),
@@ -4012,6 +4048,12 @@ impl<S: ByteSource> Ui<S> {
         ) {
             return self.dispatch(Command::ShowAddresses);
         }
+        if matches!(
+            (key.code, key.modifiers),
+            (KeyCode::Char('d' | 'D'), KeyModifiers::ALT)
+        ) {
+            return self.dispatch(Command::ViewControl(ViewControl::CompareFile));
+        }
         if is_control_char(key, 'u')
             || matches!(
                 (key.code, key.modifiers),
@@ -4254,6 +4296,7 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::TextEncoding(picker)) => picker.has_caret(),
             Some(Dialog::Strings(strings)) => strings.has_caret(),
             Some(Dialog::Patches(patches)) => patches.has_caret(),
+            Some(Dialog::Compare(panel)) => panel.has_caret(),
             Some(Dialog::PatchGroups(panel)) => panel.has_caret(),
             Some(Dialog::CommandIndex(index)) => index.paste_limit().is_some(),
             Some(Dialog::Macro(panel)) => panel.paste_limit().is_some(),
@@ -4296,6 +4339,7 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::TextEncoding(picker)) => picker.caret_mode(),
             Some(Dialog::Strings(strings)) => strings.caret_mode(),
             Some(Dialog::Patches(patches)) => patches.caret_mode(),
+            Some(Dialog::Compare(panel)) => panel.caret_mode(),
             Some(Dialog::PatchGroups(panel)) => panel.caret_mode(),
             Some(Dialog::CommandIndex(index)) => index.caret_mode(),
             Some(Dialog::Macro(panel)) => panel.caret_mode(),
@@ -5017,6 +5061,7 @@ impl<S: ByteSource> Ui<S> {
                 UiAction::Continue
             }
             Dialog::Patches(patches) => self.patches_key(patches, key),
+            Dialog::Compare(panel) => self.compare_key(panel, key),
             Dialog::PatchGroups(panel) => self.patch_groups_key(panel, key),
             Dialog::PeChecksum(dialog) => {
                 self.checksum_key(dialog, key);
@@ -5098,7 +5143,14 @@ impl<S: ByteSource> Ui<S> {
                     }
                     UiAction::Continue
                 }
+                file_prompt::Action::Accept(path)
+                    if matches!(prompt.purpose, file_prompt::Purpose::Compare) =>
+                {
+                    self.open_compare(path, prompt);
+                    UiAction::Continue
+                }
                 file_prompt::Action::Accept(path) => match prompt.purpose {
+                    file_prompt::Purpose::Compare => UiAction::Continue,
                     file_prompt::Purpose::State => {
                         self.state_file_name = Some(prompt.name());
                         UiAction::SaveStateAs(path)

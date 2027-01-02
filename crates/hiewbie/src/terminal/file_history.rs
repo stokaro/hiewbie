@@ -568,6 +568,15 @@ impl FileSession {
         }
     }
 
+    /// The first file of the command line besides this one.
+    pub(super) fn other_argument(&self, current: &Path) -> Option<PathBuf> {
+        self.arguments
+            .iter()
+            .map(|argument| &argument.path)
+            .find(|path| *path != current)
+            .cloned()
+    }
+
     pub(super) fn close(&mut self, ui: &mut Ui<FileSource>) {
         let current = active_path(ui).to_path_buf();
         let Some(previous) = self.last_other_visit(&current).map(Path::to_path_buf) else {
