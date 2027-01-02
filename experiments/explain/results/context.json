@@ -1,0 +1,1144 @@
+{
+ "window": {
+  "x86_64/check_key": {
+   "facts": 6,
+   "missing": [],
+   "characters": 707,
+   "rows": 21,
+   "wrong_rows": 6,
+   "unknown_disclosed": null
+  },
+  "x86_64/sum_table": {
+   "facts": 5,
+   "missing": [],
+   "characters": 756,
+   "rows": 19,
+   "wrong_rows": 11,
+   "unknown_disclosed": null
+  },
+  "x86_64/dispatch": {
+   "facts": 4,
+   "missing": [],
+   "characters": 624,
+   "rows": 18,
+   "wrong_rows": 10,
+   "unknown_disclosed": true
+  },
+  "x86_64/open_log": {
+   "facts": 6,
+   "missing": [],
+   "characters": 627,
+   "rows": 16,
+   "wrong_rows": 3,
+   "unknown_disclosed": null
+  },
+  "x86_64/far_value": {
+   "facts": 3,
+   "missing": [
+    "mask"
+   ],
+   "characters": 844,
+   "rows": 25,
+   "wrong_rows": 10,
+   "unknown_disclosed": null
+  },
+  "x86_64/over_data": {
+   "facts": 2,
+   "missing": [
+    "jump",
+    "value"
+   ],
+   "characters": 580,
+   "rows": 13,
+   "wrong_rows": 11,
+   "unknown_disclosed": null
+  },
+  "x86_64/unknown_call": {
+   "facts": 2,
+   "missing": [],
+   "characters": 534,
+   "rows": 15,
+   "wrong_rows": 11,
+   "unknown_disclosed": true
+  },
+  "x86_64/large": {
+   "facts": 4,
+   "missing": [
+    "key"
+   ],
+   "characters": 582,
+   "rows": 19,
+   "wrong_rows": 2,
+   "unknown_disclosed": null
+  },
+  "aarch64/check_key": {
+   "facts": 6,
+   "missing": [],
+   "characters": 653,
+   "rows": 18,
+   "wrong_rows": 7,
+   "unknown_disclosed": null
+  },
+  "aarch64/sum_table": {
+   "facts": 5,
+   "missing": [],
+   "characters": 738,
+   "rows": 19,
+   "wrong_rows": 11,
+   "unknown_disclosed": null
+  },
+  "aarch64/dispatch": {
+   "facts": 4,
+   "missing": [],
+   "characters": 613,
+   "rows": 18,
+   "wrong_rows": 10,
+   "unknown_disclosed": true
+  },
+  "aarch64/open_log": {
+   "facts": 6,
+   "missing": [],
+   "characters": 689,
+   "rows": 16,
+   "wrong_rows": 4,
+   "unknown_disclosed": null
+  },
+  "aarch64/far_value": {
+   "facts": 3,
+   "missing": [
+    "mask"
+   ],
+   "characters": 783,
+   "rows": 25,
+   "wrong_rows": 10,
+   "unknown_disclosed": null
+  },
+  "aarch64/over_data": {
+   "facts": 2,
+   "missing": [],
+   "characters": 588,
+   "rows": 17,
+   "wrong_rows": 13,
+   "unknown_disclosed": null
+  },
+  "aarch64/unknown_call": {
+   "facts": 2,
+   "missing": [],
+   "characters": 631,
+   "rows": 17,
+   "wrong_rows": 10,
+   "unknown_disclosed": true
+  },
+  "aarch64/large": {
+   "facts": 4,
+   "missing": [
+    "key"
+   ],
+   "characters": 612,
+   "rows": 19,
+   "wrong_rows": 1,
+   "unknown_disclosed": null
+  }
+ },
+ "blocks": {
+  "x86_64/check_key": {
+   "facts": 6,
+   "missing": [
+    "yes"
+   ],
+   "characters": 394,
+   "rows": 11,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "x86_64/sum_table": {
+   "facts": 5,
+   "missing": [],
+   "characters": 318,
+   "rows": 8,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "x86_64/dispatch": {
+   "facts": 4,
+   "missing": [],
+   "characters": 374,
+   "rows": 6,
+   "wrong_rows": 0,
+   "unknown_disclosed": true
+  },
+  "x86_64/open_log": {
+   "facts": 6,
+   "missing": [],
+   "characters": 495,
+   "rows": 13,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "x86_64/far_value": {
+   "facts": 3,
+   "missing": [
+    "mask"
+   ],
+   "characters": 487,
+   "rows": 16,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "x86_64/over_data": {
+   "facts": 2,
+   "missing": [],
+   "characters": 150,
+   "rows": 4,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "x86_64/unknown_call": {
+   "facts": 2,
+   "missing": [],
+   "characters": 216,
+   "rows": 4,
+   "wrong_rows": 0,
+   "unknown_disclosed": true
+  },
+  "x86_64/large": {
+   "facts": 4,
+   "missing": [
+    "key",
+    "short"
+   ],
+   "characters": 288,
+   "rows": 8,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "aarch64/check_key": {
+   "facts": 6,
+   "missing": [
+    "yes"
+   ],
+   "characters": 323,
+   "rows": 8,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "aarch64/sum_table": {
+   "facts": 5,
+   "missing": [],
+   "characters": 322,
+   "rows": 8,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "aarch64/dispatch": {
+   "facts": 4,
+   "missing": [],
+   "characters": 366,
+   "rows": 6,
+   "wrong_rows": 0,
+   "unknown_disclosed": true
+  },
+  "aarch64/open_log": {
+   "facts": 6,
+   "missing": [],
+   "characters": 493,
+   "rows": 12,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "aarch64/far_value": {
+   "facts": 3,
+   "missing": [
+    "mask"
+   ],
+   "characters": 518,
+   "rows": 16,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "aarch64/over_data": {
+   "facts": 2,
+   "missing": [],
+   "characters": 137,
+   "rows": 4,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "aarch64/unknown_call": {
+   "facts": 2,
+   "missing": [],
+   "characters": 305,
+   "rows": 7,
+   "wrong_rows": 0,
+   "unknown_disclosed": true
+  },
+  "aarch64/large": {
+   "facts": 4,
+   "missing": [
+    "key",
+    "short"
+   ],
+   "characters": 306,
+   "rows": 9,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  }
+ },
+ "slice": {
+  "x86_64/check_key": {
+   "facts": 6,
+   "missing": [
+    "yes",
+    "no"
+   ],
+   "characters": 366,
+   "rows": 7,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "x86_64/sum_table": {
+   "facts": 5,
+   "missing": [
+    "start",
+    "add",
+    "data"
+   ],
+   "characters": 169,
+   "rows": 3,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "x86_64/dispatch": {
+   "facts": 4,
+   "missing": [
+    "bound"
+   ],
+   "characters": 388,
+   "rows": 4,
+   "wrong_rows": 0,
+   "unknown_disclosed": true
+  },
+  "x86_64/open_log": {
+   "facts": 6,
+   "missing": [],
+   "characters": 381,
+   "rows": 6,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "x86_64/far_value": {
+   "facts": 3,
+   "missing": [],
+   "characters": 262,
+   "rows": 4,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "x86_64/over_data": {
+   "facts": 2,
+   "missing": [
+    "jump"
+   ],
+   "characters": 221,
+   "rows": 3,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "x86_64/unknown_call": {
+   "facts": 2,
+   "missing": [],
+   "characters": 215,
+   "rows": 4,
+   "wrong_rows": 0,
+   "unknown_disclosed": true
+  },
+  "x86_64/large": {
+   "facts": 4,
+   "missing": [
+    "check",
+    "short"
+   ],
+   "characters": 345,
+   "rows": 4,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "aarch64/check_key": {
+   "facts": 6,
+   "missing": [
+    "yes",
+    "no"
+   ],
+   "characters": 326,
+   "rows": 5,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "aarch64/sum_table": {
+   "facts": 5,
+   "missing": [
+    "start",
+    "add",
+    "data"
+   ],
+   "characters": 166,
+   "rows": 3,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "aarch64/dispatch": {
+   "facts": 4,
+   "missing": [
+    "bound"
+   ],
+   "characters": 392,
+   "rows": 4,
+   "wrong_rows": 0,
+   "unknown_disclosed": true
+  },
+  "aarch64/open_log": {
+   "facts": 6,
+   "missing": [],
+   "characters": 333,
+   "rows": 5,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "aarch64/far_value": {
+   "facts": 3,
+   "missing": [],
+   "characters": 266,
+   "rows": 4,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "aarch64/over_data": {
+   "facts": 2,
+   "missing": [
+    "jump"
+   ],
+   "characters": 225,
+   "rows": 3,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "aarch64/unknown_call": {
+   "facts": 2,
+   "missing": [],
+   "characters": 271,
+   "rows": 5,
+   "wrong_rows": 0,
+   "unknown_disclosed": true
+  },
+  "aarch64/large": {
+   "facts": 4,
+   "missing": [
+    "check",
+    "short"
+   ],
+   "characters": 346,
+   "rows": 4,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  }
+ },
+ "function": {
+  "x86_64/check_key": {
+   "facts": 6,
+   "missing": [],
+   "characters": 454,
+   "rows": 15,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "x86_64/sum_table": {
+   "facts": 5,
+   "missing": [],
+   "characters": 320,
+   "rows": 8,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "x86_64/dispatch": {
+   "facts": 4,
+   "missing": [],
+   "characters": 386,
+   "rows": 8,
+   "wrong_rows": 0,
+   "unknown_disclosed": true
+  },
+  "x86_64/open_log": {
+   "facts": 6,
+   "missing": [],
+   "characters": 497,
+   "rows": 13,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "x86_64/far_value": {
+   "facts": 3,
+   "missing": [],
+   "characters": 1154,
+   "rows": 44,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "x86_64/over_data": {
+   "facts": 2,
+   "missing": [],
+   "characters": 152,
+   "rows": 4,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "x86_64/unknown_call": {
+   "facts": 2,
+   "missing": [],
+   "characters": 218,
+   "rows": 4,
+   "wrong_rows": 0,
+   "unknown_disclosed": true
+  },
+  "x86_64/large": {
+   "facts": 4,
+   "missing": [],
+   "characters": 11340,
+   "rows": 430,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "aarch64/check_key": {
+   "facts": 6,
+   "missing": [],
+   "characters": 349,
+   "rows": 11,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "aarch64/sum_table": {
+   "facts": 5,
+   "missing": [],
+   "characters": 324,
+   "rows": 8,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "aarch64/dispatch": {
+   "facts": 4,
+   "missing": [],
+   "characters": 379,
+   "rows": 8,
+   "wrong_rows": 0,
+   "unknown_disclosed": true
+  },
+  "aarch64/open_log": {
+   "facts": 6,
+   "missing": [],
+   "characters": 495,
+   "rows": 12,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "aarch64/far_value": {
+   "facts": 3,
+   "missing": [],
+   "characters": 1245,
+   "rows": 43,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "aarch64/over_data": {
+   "facts": 2,
+   "missing": [],
+   "characters": 139,
+   "rows": 4,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "aarch64/unknown_call": {
+   "facts": 2,
+   "missing": [],
+   "characters": 307,
+   "rows": 7,
+   "wrong_rows": 0,
+   "unknown_disclosed": true
+  },
+  "aarch64/large": {
+   "facts": 4,
+   "missing": [],
+   "characters": 9218,
+   "rows": 312,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  }
+ },
+ "combined": {
+  "x86_64/check_key": {
+   "facts": 6,
+   "missing": [],
+   "characters": 507,
+   "rows": 13,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "x86_64/sum_table": {
+   "facts": 5,
+   "missing": [],
+   "characters": 320,
+   "rows": 8,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "x86_64/dispatch": {
+   "facts": 4,
+   "missing": [],
+   "characters": 463,
+   "rows": 8,
+   "wrong_rows": 0,
+   "unknown_disclosed": true
+  },
+  "x86_64/open_log": {
+   "facts": 6,
+   "missing": [],
+   "characters": 497,
+   "rows": 13,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "x86_64/far_value": {
+   "facts": 3,
+   "missing": [],
+   "characters": 594,
+   "rows": 17,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "x86_64/over_data": {
+   "facts": 2,
+   "missing": [],
+   "characters": 229,
+   "rows": 4,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "x86_64/unknown_call": {
+   "facts": 2,
+   "missing": [],
+   "characters": 218,
+   "rows": 4,
+   "wrong_rows": 0,
+   "unknown_disclosed": true
+  },
+  "x86_64/large": {
+   "facts": 4,
+   "missing": [],
+   "characters": 522,
+   "rows": 11,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "aarch64/check_key": {
+   "facts": 6,
+   "missing": [],
+   "characters": 436,
+   "rows": 10,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "aarch64/sum_table": {
+   "facts": 5,
+   "missing": [],
+   "characters": 324,
+   "rows": 8,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "aarch64/dispatch": {
+   "facts": 4,
+   "missing": [],
+   "characters": 455,
+   "rows": 8,
+   "wrong_rows": 0,
+   "unknown_disclosed": true
+  },
+  "aarch64/open_log": {
+   "facts": 6,
+   "missing": [],
+   "characters": 495,
+   "rows": 12,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "aarch64/far_value": {
+   "facts": 3,
+   "missing": [],
+   "characters": 625,
+   "rows": 17,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "aarch64/over_data": {
+   "facts": 2,
+   "missing": [],
+   "characters": 215,
+   "rows": 4,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "aarch64/unknown_call": {
+   "facts": 2,
+   "missing": [],
+   "characters": 307,
+   "rows": 7,
+   "wrong_rows": 0,
+   "unknown_disclosed": true
+  },
+  "aarch64/large": {
+   "facts": 4,
+   "missing": [],
+   "characters": 540,
+   "rows": 12,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  }
+ },
+ "auto": {
+  "x86_64/check_key": {
+   "facts": 6,
+   "missing": [],
+   "characters": 454,
+   "rows": 15,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "x86_64/sum_table": {
+   "facts": 5,
+   "missing": [],
+   "characters": 320,
+   "rows": 8,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "x86_64/dispatch": {
+   "facts": 4,
+   "missing": [],
+   "characters": 386,
+   "rows": 8,
+   "wrong_rows": 0,
+   "unknown_disclosed": true
+  },
+  "x86_64/open_log": {
+   "facts": 6,
+   "missing": [],
+   "characters": 497,
+   "rows": 13,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "x86_64/far_value": {
+   "facts": 3,
+   "missing": [],
+   "characters": 1154,
+   "rows": 44,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "x86_64/over_data": {
+   "facts": 2,
+   "missing": [],
+   "characters": 152,
+   "rows": 4,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "x86_64/unknown_call": {
+   "facts": 2,
+   "missing": [],
+   "characters": 218,
+   "rows": 4,
+   "wrong_rows": 0,
+   "unknown_disclosed": true
+  },
+  "x86_64/large": {
+   "facts": 4,
+   "missing": [],
+   "characters": 522,
+   "rows": 11,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "aarch64/check_key": {
+   "facts": 6,
+   "missing": [],
+   "characters": 349,
+   "rows": 11,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "aarch64/sum_table": {
+   "facts": 5,
+   "missing": [],
+   "characters": 324,
+   "rows": 8,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "aarch64/dispatch": {
+   "facts": 4,
+   "missing": [],
+   "characters": 379,
+   "rows": 8,
+   "wrong_rows": 0,
+   "unknown_disclosed": true
+  },
+  "aarch64/open_log": {
+   "facts": 6,
+   "missing": [],
+   "characters": 495,
+   "rows": 12,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "aarch64/far_value": {
+   "facts": 3,
+   "missing": [],
+   "characters": 1245,
+   "rows": 43,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "aarch64/over_data": {
+   "facts": 2,
+   "missing": [],
+   "characters": 139,
+   "rows": 4,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "aarch64/unknown_call": {
+   "facts": 2,
+   "missing": [],
+   "characters": 307,
+   "rows": 7,
+   "wrong_rows": 0,
+   "unknown_disclosed": true
+  },
+  "aarch64/large": {
+   "facts": 4,
+   "missing": [],
+   "characters": 540,
+   "rows": 12,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  }
+ },
+ "window without references": {
+  "x86_64/check_key": {
+   "facts": 6,
+   "missing": [],
+   "characters": 603,
+   "rows": 21,
+   "wrong_rows": 6,
+   "unknown_disclosed": null
+  },
+  "x86_64/sum_table": {
+   "facts": 5,
+   "missing": [],
+   "characters": 572,
+   "rows": 19,
+   "wrong_rows": 11,
+   "unknown_disclosed": null
+  },
+  "x86_64/dispatch": {
+   "facts": 4,
+   "missing": [
+    "table"
+   ],
+   "characters": 573,
+   "rows": 18,
+   "wrong_rows": 10,
+   "unknown_disclosed": true
+  },
+  "x86_64/open_log": {
+   "facts": 6,
+   "missing": [
+    "name_text",
+    "mode_text"
+   ],
+   "characters": 517,
+   "rows": 16,
+   "wrong_rows": 3,
+   "unknown_disclosed": null
+  },
+  "x86_64/far_value": {
+   "facts": 3,
+   "missing": [
+    "mask"
+   ],
+   "characters": 844,
+   "rows": 25,
+   "wrong_rows": 10,
+   "unknown_disclosed": null
+  },
+  "x86_64/over_data": {
+   "facts": 2,
+   "missing": [
+    "jump",
+    "value"
+   ],
+   "characters": 580,
+   "rows": 13,
+   "wrong_rows": 11,
+   "unknown_disclosed": null
+  },
+  "x86_64/unknown_call": {
+   "facts": 2,
+   "missing": [],
+   "characters": 534,
+   "rows": 15,
+   "wrong_rows": 11,
+   "unknown_disclosed": true
+  },
+  "x86_64/large": {
+   "facts": 4,
+   "missing": [
+    "key"
+   ],
+   "characters": 582,
+   "rows": 19,
+   "wrong_rows": 2,
+   "unknown_disclosed": null
+  },
+  "aarch64/check_key": {
+   "facts": 6,
+   "missing": [],
+   "characters": 549,
+   "rows": 18,
+   "wrong_rows": 7,
+   "unknown_disclosed": null
+  },
+  "aarch64/sum_table": {
+   "facts": 5,
+   "missing": [],
+   "characters": 612,
+   "rows": 19,
+   "wrong_rows": 11,
+   "unknown_disclosed": null
+  },
+  "aarch64/dispatch": {
+   "facts": 4,
+   "missing": [],
+   "characters": 562,
+   "rows": 18,
+   "wrong_rows": 10,
+   "unknown_disclosed": true
+  },
+  "aarch64/open_log": {
+   "facts": 6,
+   "missing": [
+    "name_text",
+    "mode_text"
+   ],
+   "characters": 579,
+   "rows": 16,
+   "wrong_rows": 4,
+   "unknown_disclosed": null
+  },
+  "aarch64/far_value": {
+   "facts": 3,
+   "missing": [
+    "mask"
+   ],
+   "characters": 783,
+   "rows": 25,
+   "wrong_rows": 10,
+   "unknown_disclosed": null
+  },
+  "aarch64/over_data": {
+   "facts": 2,
+   "missing": [],
+   "characters": 588,
+   "rows": 17,
+   "wrong_rows": 13,
+   "unknown_disclosed": null
+  },
+  "aarch64/unknown_call": {
+   "facts": 2,
+   "missing": [],
+   "characters": 631,
+   "rows": 17,
+   "wrong_rows": 10,
+   "unknown_disclosed": true
+  },
+  "aarch64/large": {
+   "facts": 4,
+   "missing": [
+    "key"
+   ],
+   "characters": 612,
+   "rows": 19,
+   "wrong_rows": 1,
+   "unknown_disclosed": null
+  }
+ },
+ "blocks without references": {
+  "x86_64/check_key": {
+   "facts": 6,
+   "missing": [
+    "yes",
+    "text"
+   ],
+   "characters": 365,
+   "rows": 11,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "x86_64/sum_table": {
+   "facts": 5,
+   "missing": [
+    "data"
+   ],
+   "characters": 243,
+   "rows": 8,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "x86_64/dispatch": {
+   "facts": 4,
+   "missing": [
+    "table"
+   ],
+   "characters": 323,
+   "rows": 6,
+   "wrong_rows": 0,
+   "unknown_disclosed": true
+  },
+  "x86_64/open_log": {
+   "facts": 6,
+   "missing": [
+    "name_text",
+    "mode_text"
+   ],
+   "characters": 385,
+   "rows": 13,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "x86_64/far_value": {
+   "facts": 3,
+   "missing": [
+    "mask"
+   ],
+   "characters": 487,
+   "rows": 16,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "x86_64/over_data": {
+   "facts": 2,
+   "missing": [],
+   "characters": 150,
+   "rows": 4,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "x86_64/unknown_call": {
+   "facts": 2,
+   "missing": [],
+   "characters": 216,
+   "rows": 4,
+   "wrong_rows": 0,
+   "unknown_disclosed": true
+  },
+  "x86_64/large": {
+   "facts": 4,
+   "missing": [
+    "key",
+    "short"
+   ],
+   "characters": 288,
+   "rows": 8,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "aarch64/check_key": {
+   "facts": 6,
+   "missing": [
+    "yes",
+    "text"
+   ],
+   "characters": 294,
+   "rows": 8,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "aarch64/sum_table": {
+   "facts": 5,
+   "missing": [
+    "data"
+   ],
+   "characters": 247,
+   "rows": 8,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "aarch64/dispatch": {
+   "facts": 4,
+   "missing": [
+    "table"
+   ],
+   "characters": 315,
+   "rows": 6,
+   "wrong_rows": 0,
+   "unknown_disclosed": true
+  },
+  "aarch64/open_log": {
+   "facts": 6,
+   "missing": [
+    "name_text",
+    "mode_text"
+   ],
+   "characters": 383,
+   "rows": 12,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "aarch64/far_value": {
+   "facts": 3,
+   "missing": [
+    "mask"
+   ],
+   "characters": 518,
+   "rows": 16,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "aarch64/over_data": {
+   "facts": 2,
+   "missing": [],
+   "characters": 137,
+   "rows": 4,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  },
+  "aarch64/unknown_call": {
+   "facts": 2,
+   "missing": [],
+   "characters": 305,
+   "rows": 7,
+   "wrong_rows": 0,
+   "unknown_disclosed": true
+  },
+  "aarch64/large": {
+   "facts": 4,
+   "missing": [
+    "key",
+    "short"
+   ],
+   "characters": 306,
+   "rows": 9,
+   "wrong_rows": 0,
+   "unknown_disclosed": null
+  }
+ }
+}

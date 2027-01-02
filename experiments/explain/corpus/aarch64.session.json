@@ -1,0 +1,3307 @@
+{
+ "state": {
+  "length": 2872,
+  "revision": "1.0",
+  "decoder": "aarch64",
+  "format": "ELF64"
+ },
+ "symbols": [
+  {
+   "address": "0x400200",
+   "kind": "symbol",
+   "library": null,
+   "name": "f1",
+   "offset": "0x200"
+  },
+  {
+   "address": "0x400238",
+   "kind": "symbol",
+   "library": null,
+   "name": "f2",
+   "offset": "0x238"
+  },
+  {
+   "address": "0x40026C",
+   "kind": "symbol",
+   "library": null,
+   "name": "f3",
+   "offset": "0x26C"
+  },
+  {
+   "address": "0x4002B0",
+   "kind": "symbol",
+   "library": null,
+   "name": "f4",
+   "offset": "0x2B0"
+  },
+  {
+   "address": "0x4002F8",
+   "kind": "symbol",
+   "library": null,
+   "name": "f5",
+   "offset": "0x2F8"
+  },
+  {
+   "address": "0x4003A4",
+   "kind": "symbol",
+   "library": null,
+   "name": "f6",
+   "offset": "0x3A4"
+  },
+  {
+   "address": "0x4003BC",
+   "kind": "symbol",
+   "library": null,
+   "name": "f7",
+   "offset": "0x3BC"
+  },
+  {
+   "address": "0x4003D8",
+   "kind": "symbol",
+   "library": null,
+   "name": "f8",
+   "offset": "0x3D8"
+  },
+  {
+   "address": "0x4008B8",
+   "kind": "symbol",
+   "library": null,
+   "name": "fopen",
+   "offset": "0x8B8"
+  }
+ ],
+ "text": {
+  "offset": 512,
+  "length": 1724,
+  "bytes": "200100B44101001002144038231440385F00036B8100005482FFFF3520008052C0035FD600008052C0035FD648422D323032372D4B45590000008052E1000010A2008052234440B80000030B42040071A1FFFF54C0035FD60300000005000000080000000D000000150000001F08007168010054810100102258A0B82100028B20001FD640018052C0035FD680028052C0035FD6C0038052C0035FD600008012C0035FD6E0FFFFFFE8FFFFFFF0FFFFFFFD7BBFA960010010C10100707F010094A00000B4600E00F900008052FD7BC1A8C0035FD620008012FD7BC1A8C0035FD62F7661722F6C6F672F6167656E742E6C6F67006162000000480B805204008052250440B98400050B84748413250840B98400050B84748413250C40B98400050B84748413251040B98400050B84748413251440B98400050B84748413251840B98400050B84748413251C40B98400050B84748413252040B98400050B84748413252440B98400050B84748413252840B98400050B84748413252C40B98400050B84748413253040B98400050B84748413820000B4090040392901084A09000039C0035FD603000014785634121F2003D5E103002A206C1C53C0035FD6FD7BBFA9080040F9E1008052081140F900013FD6FD7BC1A8C0035FD6080840B904008052254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E5284748413254440B88400050B4500383684081E52847484130A0C40B95F01086BC3000054490040B92901084B490000B9E003042AC0035FD600008012C0035FD6C0035FD6"
+ },
+ "rows": [
+  {
+   "offset": "0x200",
+   "address": "0x400200",
+   "bytes": "200100B4",
+   "text": "cbz x0, 0x400224",
+   "branch": {
+    "address": "0x400224",
+    "offset": "0x224"
+   }
+  },
+  {
+   "offset": "0x204",
+   "address": "0x400204",
+   "bytes": "41010010",
+   "text": "adr x1, 0x40022c",
+   "branch": null
+  },
+  {
+   "offset": "0x208",
+   "address": "0x400208",
+   "bytes": "02144038",
+   "text": "ldrb w2, [x0], #0x1",
+   "branch": null
+  },
+  {
+   "offset": "0x20C",
+   "address": "0x40020C",
+   "bytes": "23144038",
+   "text": "ldrb w3, [x1], #0x1",
+   "branch": null
+  },
+  {
+   "offset": "0x210",
+   "address": "0x400210",
+   "bytes": "5F00036B",
+   "text": "cmp w2, w3",
+   "branch": null
+  },
+  {
+   "offset": "0x214",
+   "address": "0x400214",
+   "bytes": "81000054",
+   "text": "b.ne 0x400224",
+   "branch": {
+    "address": "0x400224",
+    "offset": "0x224"
+   }
+  },
+  {
+   "offset": "0x218",
+   "address": "0x400218",
+   "bytes": "82FFFF35",
+   "text": "cbnz w2, 0x400208",
+   "branch": {
+    "address": "0x400208",
+    "offset": "0x208"
+   }
+  },
+  {
+   "offset": "0x21C",
+   "address": "0x40021C",
+   "bytes": "20008052",
+   "text": "mov w0, #0x1",
+   "branch": null
+  },
+  {
+   "offset": "0x220",
+   "address": "0x400220",
+   "bytes": "C0035FD6",
+   "text": "ret",
+   "branch": null
+  },
+  {
+   "offset": "0x224",
+   "address": "0x400224",
+   "bytes": "00008052",
+   "text": "mov w0, #0x0",
+   "branch": null
+  },
+  {
+   "offset": "0x228",
+   "address": "0x400228",
+   "bytes": "C0035FD6",
+   "text": "ret",
+   "branch": null
+  },
+  {
+   "offset": "0x22C",
+   "address": "0x40022C",
+   "bytes": "48422D32",
+   "text": "orr w8, w18, #0xfff8000f",
+   "branch": null
+  },
+  {
+   "offset": "0x230",
+   "address": "0x400230",
+   "bytes": "3032372D",
+   "text": "stp s16, s12, [x17, #-0x48]",
+   "branch": null
+  },
+  {
+   "offset": "0x234",
+   "address": "0x400234",
+   "bytes": "4B455900",
+   "text": "#UNK",
+   "branch": null
+  },
+  {
+   "offset": "0x238",
+   "address": "0x400238",
+   "bytes": "00008052",
+   "text": "mov w0, #0x0",
+   "branch": null
+  },
+  {
+   "offset": "0x23C",
+   "address": "0x40023C",
+   "bytes": "E1000010",
+   "text": "adr x1, 0x400258",
+   "branch": null
+  },
+  {
+   "offset": "0x240",
+   "address": "0x400240",
+   "bytes": "A2008052",
+   "text": "mov w2, #0x5",
+   "branch": null
+  },
+  {
+   "offset": "0x244",
+   "address": "0x400244",
+   "bytes": "234440B8",
+   "text": "ldr w3, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x248",
+   "address": "0x400248",
+   "bytes": "0000030B",
+   "text": "add w0, w0, w3",
+   "branch": null
+  },
+  {
+   "offset": "0x24C",
+   "address": "0x40024C",
+   "bytes": "42040071",
+   "text": "subs w2, w2, #0x1",
+   "branch": null
+  },
+  {
+   "offset": "0x250",
+   "address": "0x400250",
+   "bytes": "A1FFFF54",
+   "text": "b.ne 0x400244",
+   "branch": {
+    "address": "0x400244",
+    "offset": "0x244"
+   }
+  },
+  {
+   "offset": "0x254",
+   "address": "0x400254",
+   "bytes": "C0035FD6",
+   "text": "ret",
+   "branch": null
+  },
+  {
+   "offset": "0x258",
+   "address": "0x400258",
+   "bytes": "03000000",
+   "text": "udf #0x3",
+   "branch": null
+  },
+  {
+   "offset": "0x25C",
+   "address": "0x40025C",
+   "bytes": "05000000",
+   "text": "udf #0x5",
+   "branch": null
+  },
+  {
+   "offset": "0x260",
+   "address": "0x400260",
+   "bytes": "08000000",
+   "text": "udf #0x8",
+   "branch": null
+  },
+  {
+   "offset": "0x264",
+   "address": "0x400264",
+   "bytes": "0D000000",
+   "text": "udf #0xd",
+   "branch": null
+  },
+  {
+   "offset": "0x268",
+   "address": "0x400268",
+   "bytes": "15000000",
+   "text": "udf #0x15",
+   "branch": null
+  },
+  {
+   "offset": "0x26C",
+   "address": "0x40026C",
+   "bytes": "1F080071",
+   "text": "cmp w0, #0x2",
+   "branch": null
+  },
+  {
+   "offset": "0x270",
+   "address": "0x400270",
+   "bytes": "68010054",
+   "text": "b.hi 0x40029c",
+   "branch": {
+    "address": "0x40029C",
+    "offset": "0x29C"
+   }
+  },
+  {
+   "offset": "0x274",
+   "address": "0x400274",
+   "bytes": "81010010",
+   "text": "adr x1, 0x4002a4",
+   "branch": null
+  },
+  {
+   "offset": "0x278",
+   "address": "0x400278",
+   "bytes": "2258A0B8",
+   "text": "ldrsw x2, [x1, w0, uxtw #2]",
+   "branch": null
+  },
+  {
+   "offset": "0x27C",
+   "address": "0x40027C",
+   "bytes": "2100028B",
+   "text": "add x1, x1, x2",
+   "branch": null
+  },
+  {
+   "offset": "0x280",
+   "address": "0x400280",
+   "bytes": "20001FD6",
+   "text": "br x1",
+   "branch": null
+  },
+  {
+   "offset": "0x284",
+   "address": "0x400284",
+   "bytes": "40018052",
+   "text": "mov w0, #0xa",
+   "branch": null
+  },
+  {
+   "offset": "0x288",
+   "address": "0x400288",
+   "bytes": "C0035FD6",
+   "text": "ret",
+   "branch": null
+  },
+  {
+   "offset": "0x28C",
+   "address": "0x40028C",
+   "bytes": "80028052",
+   "text": "mov w0, #0x14",
+   "branch": null
+  },
+  {
+   "offset": "0x290",
+   "address": "0x400290",
+   "bytes": "C0035FD6",
+   "text": "ret",
+   "branch": null
+  },
+  {
+   "offset": "0x294",
+   "address": "0x400294",
+   "bytes": "C0038052",
+   "text": "mov w0, #0x1e",
+   "branch": null
+  },
+  {
+   "offset": "0x298",
+   "address": "0x400298",
+   "bytes": "C0035FD6",
+   "text": "ret",
+   "branch": null
+  },
+  {
+   "offset": "0x29C",
+   "address": "0x40029C",
+   "bytes": "00008012",
+   "text": "mov w0, #0xffffffff",
+   "branch": null
+  },
+  {
+   "offset": "0x2A0",
+   "address": "0x4002A0",
+   "bytes": "C0035FD6",
+   "text": "ret",
+   "branch": null
+  },
+  {
+   "offset": "0x2A4",
+   "address": "0x4002A4",
+   "bytes": "E0FFFFFF",
+   "text": "#UNK",
+   "branch": null
+  },
+  {
+   "offset": "0x2A8",
+   "address": "0x4002A8",
+   "bytes": "E8FFFFFF",
+   "text": "#UNK",
+   "branch": null
+  },
+  {
+   "offset": "0x2AC",
+   "address": "0x4002AC",
+   "bytes": "F0FFFFFF",
+   "text": "#UNK",
+   "branch": null
+  },
+  {
+   "offset": "0x2B0",
+   "address": "0x4002B0",
+   "bytes": "FD7BBFA9",
+   "text": "stp x29, x30, [sp, #-0x10]!",
+   "branch": null
+  },
+  {
+   "offset": "0x2B4",
+   "address": "0x4002B4",
+   "bytes": "60010010",
+   "text": "adr x0, 0x4002e0",
+   "branch": null
+  },
+  {
+   "offset": "0x2B8",
+   "address": "0x4002B8",
+   "bytes": "C1010070",
+   "text": "adr x1, 0x4002f3",
+   "branch": null
+  },
+  {
+   "offset": "0x2BC",
+   "address": "0x4002BC",
+   "bytes": "7F010094",
+   "text": "bl 0x4008b8",
+   "branch": {
+    "address": "0x4008B8",
+    "offset": "0x8B8"
+   }
+  },
+  {
+   "offset": "0x2C0",
+   "address": "0x4002C0",
+   "bytes": "A00000B4",
+   "text": "cbz x0, 0x4002d4",
+   "branch": {
+    "address": "0x4002D4",
+    "offset": "0x2D4"
+   }
+  },
+  {
+   "offset": "0x2C4",
+   "address": "0x4002C4",
+   "bytes": "600E00F9",
+   "text": "str x0, [x19, #0x18]",
+   "branch": null
+  },
+  {
+   "offset": "0x2C8",
+   "address": "0x4002C8",
+   "bytes": "00008052",
+   "text": "mov w0, #0x0",
+   "branch": null
+  },
+  {
+   "offset": "0x2CC",
+   "address": "0x4002CC",
+   "bytes": "FD7BC1A8",
+   "text": "ldp x29, x30, [sp], #0x10",
+   "branch": null
+  },
+  {
+   "offset": "0x2D0",
+   "address": "0x4002D0",
+   "bytes": "C0035FD6",
+   "text": "ret",
+   "branch": null
+  },
+  {
+   "offset": "0x2D4",
+   "address": "0x4002D4",
+   "bytes": "20008012",
+   "text": "mov w0, #0xfffffffe",
+   "branch": null
+  },
+  {
+   "offset": "0x2D8",
+   "address": "0x4002D8",
+   "bytes": "FD7BC1A8",
+   "text": "ldp x29, x30, [sp], #0x10",
+   "branch": null
+  },
+  {
+   "offset": "0x2DC",
+   "address": "0x4002DC",
+   "bytes": "C0035FD6",
+   "text": "ret",
+   "branch": null
+  },
+  {
+   "offset": "0x2E0",
+   "address": "0x4002E0",
+   "bytes": "2F766172",
+   "text": "#UD ; reserved AArch64 logical immediate element size",
+   "branch": null
+  },
+  {
+   "offset": "0x2E4",
+   "address": "0x4002E4",
+   "bytes": "2F6C6F67",
+   "text": "#UNK",
+   "branch": null
+  },
+  {
+   "offset": "0x2E8",
+   "address": "0x4002E8",
+   "bytes": "2F616765",
+   "text": "fnmls z15.h, p0/m, z9.h, z7.h",
+   "branch": null
+  },
+  {
+   "offset": "0x2EC",
+   "address": "0x4002EC",
+   "bytes": "6E742E6C",
+   "text": "stnp d14, d29, [x3, #-0x120]",
+   "branch": null
+  },
+  {
+   "offset": "0x2F0",
+   "address": "0x4002F0",
+   "bytes": "6F670061",
+   "text": "#UNK",
+   "branch": null
+  },
+  {
+   "offset": "0x2F4",
+   "address": "0x4002F4",
+   "bytes": "62000000",
+   "text": "udf #0x62",
+   "branch": null
+  },
+  {
+   "offset": "0x2F8",
+   "address": "0x4002F8",
+   "bytes": "480B8052",
+   "text": "mov w8, #0x5a",
+   "branch": null
+  },
+  {
+   "offset": "0x2FC",
+   "address": "0x4002FC",
+   "bytes": "04008052",
+   "text": "mov w4, #0x0",
+   "branch": null
+  },
+  {
+   "offset": "0x300",
+   "address": "0x400300",
+   "bytes": "250440B9",
+   "text": "ldr w5, [x1, #0x4]",
+   "branch": null
+  },
+  {
+   "offset": "0x304",
+   "address": "0x400304",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x308",
+   "address": "0x400308",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x30C",
+   "address": "0x40030C",
+   "bytes": "250840B9",
+   "text": "ldr w5, [x1, #0x8]",
+   "branch": null
+  },
+  {
+   "offset": "0x310",
+   "address": "0x400310",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x314",
+   "address": "0x400314",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x318",
+   "address": "0x400318",
+   "bytes": "250C40B9",
+   "text": "ldr w5, [x1, #0xc]",
+   "branch": null
+  },
+  {
+   "offset": "0x31C",
+   "address": "0x40031C",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x320",
+   "address": "0x400320",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x324",
+   "address": "0x400324",
+   "bytes": "251040B9",
+   "text": "ldr w5, [x1, #0x10]",
+   "branch": null
+  },
+  {
+   "offset": "0x328",
+   "address": "0x400328",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x32C",
+   "address": "0x40032C",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x330",
+   "address": "0x400330",
+   "bytes": "251440B9",
+   "text": "ldr w5, [x1, #0x14]",
+   "branch": null
+  },
+  {
+   "offset": "0x334",
+   "address": "0x400334",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x338",
+   "address": "0x400338",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x33C",
+   "address": "0x40033C",
+   "bytes": "251840B9",
+   "text": "ldr w5, [x1, #0x18]",
+   "branch": null
+  },
+  {
+   "offset": "0x340",
+   "address": "0x400340",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x344",
+   "address": "0x400344",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x348",
+   "address": "0x400348",
+   "bytes": "251C40B9",
+   "text": "ldr w5, [x1, #0x1c]",
+   "branch": null
+  },
+  {
+   "offset": "0x34C",
+   "address": "0x40034C",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x350",
+   "address": "0x400350",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x354",
+   "address": "0x400354",
+   "bytes": "252040B9",
+   "text": "ldr w5, [x1, #0x20]",
+   "branch": null
+  },
+  {
+   "offset": "0x358",
+   "address": "0x400358",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x35C",
+   "address": "0x40035C",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x360",
+   "address": "0x400360",
+   "bytes": "252440B9",
+   "text": "ldr w5, [x1, #0x24]",
+   "branch": null
+  },
+  {
+   "offset": "0x364",
+   "address": "0x400364",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x368",
+   "address": "0x400368",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x36C",
+   "address": "0x40036C",
+   "bytes": "252840B9",
+   "text": "ldr w5, [x1, #0x28]",
+   "branch": null
+  },
+  {
+   "offset": "0x370",
+   "address": "0x400370",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x374",
+   "address": "0x400374",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x378",
+   "address": "0x400378",
+   "bytes": "252C40B9",
+   "text": "ldr w5, [x1, #0x2c]",
+   "branch": null
+  },
+  {
+   "offset": "0x37C",
+   "address": "0x40037C",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x380",
+   "address": "0x400380",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x384",
+   "address": "0x400384",
+   "bytes": "253040B9",
+   "text": "ldr w5, [x1, #0x30]",
+   "branch": null
+  },
+  {
+   "offset": "0x388",
+   "address": "0x400388",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x38C",
+   "address": "0x40038C",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x390",
+   "address": "0x400390",
+   "bytes": "820000B4",
+   "text": "cbz x2, 0x4003a0",
+   "branch": {
+    "address": "0x4003A0",
+    "offset": "0x3A0"
+   }
+  },
+  {
+   "offset": "0x394",
+   "address": "0x400394",
+   "bytes": "09004039",
+   "text": "ldrb w9, [x0]",
+   "branch": null
+  },
+  {
+   "offset": "0x398",
+   "address": "0x400398",
+   "bytes": "2901084A",
+   "text": "eor w9, w9, w8",
+   "branch": null
+  },
+  {
+   "offset": "0x39C",
+   "address": "0x40039C",
+   "bytes": "09000039",
+   "text": "strb w9, [x0]",
+   "branch": null
+  },
+  {
+   "offset": "0x3A0",
+   "address": "0x4003A0",
+   "bytes": "C0035FD6",
+   "text": "ret",
+   "branch": null
+  },
+  {
+   "offset": "0x3A4",
+   "address": "0x4003A4",
+   "bytes": "03000014",
+   "text": "b 0x4003b0",
+   "branch": {
+    "address": "0x4003B0",
+    "offset": "0x3B0"
+   }
+  },
+  {
+   "offset": "0x3A8",
+   "address": "0x4003A8",
+   "bytes": "78563412",
+   "text": "and w24, w19, #0xfffff003",
+   "branch": null
+  },
+  {
+   "offset": "0x3AC",
+   "address": "0x4003AC",
+   "bytes": "1F2003D5",
+   "text": "nop",
+   "branch": null
+  },
+  {
+   "offset": "0x3B0",
+   "address": "0x4003B0",
+   "bytes": "E103002A",
+   "text": "mov w1, w0",
+   "branch": null
+  },
+  {
+   "offset": "0x3B4",
+   "address": "0x4003B4",
+   "bytes": "206C1C53",
+   "text": "lsl w0, w1, #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x3B8",
+   "address": "0x4003B8",
+   "bytes": "C0035FD6",
+   "text": "ret",
+   "branch": null
+  },
+  {
+   "offset": "0x3BC",
+   "address": "0x4003BC",
+   "bytes": "FD7BBFA9",
+   "text": "stp x29, x30, [sp, #-0x10]!",
+   "branch": null
+  },
+  {
+   "offset": "0x3C0",
+   "address": "0x4003C0",
+   "bytes": "080040F9",
+   "text": "ldr x8, [x0]",
+   "branch": null
+  },
+  {
+   "offset": "0x3C4",
+   "address": "0x4003C4",
+   "bytes": "E1008052",
+   "text": "mov w1, #0x7",
+   "branch": null
+  },
+  {
+   "offset": "0x3C8",
+   "address": "0x4003C8",
+   "bytes": "081140F9",
+   "text": "ldr x8, [x8, #0x20]",
+   "branch": null
+  },
+  {
+   "offset": "0x3CC",
+   "address": "0x4003CC",
+   "bytes": "00013FD6",
+   "text": "blr x8",
+   "branch": null
+  },
+  {
+   "offset": "0x3D0",
+   "address": "0x4003D0",
+   "bytes": "FD7BC1A8",
+   "text": "ldp x29, x30, [sp], #0x10",
+   "branch": null
+  },
+  {
+   "offset": "0x3D4",
+   "address": "0x4003D4",
+   "bytes": "C0035FD6",
+   "text": "ret",
+   "branch": null
+  },
+  {
+   "offset": "0x3D8",
+   "address": "0x4003D8",
+   "bytes": "080840B9",
+   "text": "ldr w8, [x0, #0x8]",
+   "branch": null
+  },
+  {
+   "offset": "0x3DC",
+   "address": "0x4003DC",
+   "bytes": "04008052",
+   "text": "mov w4, #0x0",
+   "branch": null
+  },
+  {
+   "offset": "0x3E0",
+   "address": "0x4003E0",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x3E4",
+   "address": "0x4003E4",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x3E8",
+   "address": "0x4003E8",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x4003f0",
+   "branch": {
+    "address": "0x4003F0",
+    "offset": "0x3F0"
+   }
+  },
+  {
+   "offset": "0x3EC",
+   "address": "0x4003EC",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x3F0",
+   "address": "0x4003F0",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x3F4",
+   "address": "0x4003F4",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x3F8",
+   "address": "0x4003F8",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x3FC",
+   "address": "0x4003FC",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x400404",
+   "branch": {
+    "address": "0x400404",
+    "offset": "0x404"
+   }
+  },
+  {
+   "offset": "0x400",
+   "address": "0x400400",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x404",
+   "address": "0x400404",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x408",
+   "address": "0x400408",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x40C",
+   "address": "0x40040C",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x410",
+   "address": "0x400410",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x400418",
+   "branch": {
+    "address": "0x400418",
+    "offset": "0x418"
+   }
+  },
+  {
+   "offset": "0x414",
+   "address": "0x400414",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x418",
+   "address": "0x400418",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x41C",
+   "address": "0x40041C",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x420",
+   "address": "0x400420",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x424",
+   "address": "0x400424",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x40042c",
+   "branch": {
+    "address": "0x40042C",
+    "offset": "0x42C"
+   }
+  },
+  {
+   "offset": "0x428",
+   "address": "0x400428",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x42C",
+   "address": "0x40042C",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x430",
+   "address": "0x400430",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x434",
+   "address": "0x400434",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x438",
+   "address": "0x400438",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x400440",
+   "branch": {
+    "address": "0x400440",
+    "offset": "0x440"
+   }
+  },
+  {
+   "offset": "0x43C",
+   "address": "0x40043C",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x440",
+   "address": "0x400440",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x444",
+   "address": "0x400444",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x448",
+   "address": "0x400448",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x44C",
+   "address": "0x40044C",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x400454",
+   "branch": {
+    "address": "0x400454",
+    "offset": "0x454"
+   }
+  },
+  {
+   "offset": "0x450",
+   "address": "0x400450",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x454",
+   "address": "0x400454",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x458",
+   "address": "0x400458",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x45C",
+   "address": "0x40045C",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x460",
+   "address": "0x400460",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x400468",
+   "branch": {
+    "address": "0x400468",
+    "offset": "0x468"
+   }
+  },
+  {
+   "offset": "0x464",
+   "address": "0x400464",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x468",
+   "address": "0x400468",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x46C",
+   "address": "0x40046C",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x470",
+   "address": "0x400470",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x474",
+   "address": "0x400474",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x40047c",
+   "branch": {
+    "address": "0x40047C",
+    "offset": "0x47C"
+   }
+  },
+  {
+   "offset": "0x478",
+   "address": "0x400478",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x47C",
+   "address": "0x40047C",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x480",
+   "address": "0x400480",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x484",
+   "address": "0x400484",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x488",
+   "address": "0x400488",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x400490",
+   "branch": {
+    "address": "0x400490",
+    "offset": "0x490"
+   }
+  },
+  {
+   "offset": "0x48C",
+   "address": "0x40048C",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x490",
+   "address": "0x400490",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x494",
+   "address": "0x400494",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x498",
+   "address": "0x400498",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x49C",
+   "address": "0x40049C",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x4004a4",
+   "branch": {
+    "address": "0x4004A4",
+    "offset": "0x4A4"
+   }
+  },
+  {
+   "offset": "0x4A0",
+   "address": "0x4004A0",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x4A4",
+   "address": "0x4004A4",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x4A8",
+   "address": "0x4004A8",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x4AC",
+   "address": "0x4004AC",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x4B0",
+   "address": "0x4004B0",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x4004b8",
+   "branch": {
+    "address": "0x4004B8",
+    "offset": "0x4B8"
+   }
+  },
+  {
+   "offset": "0x4B4",
+   "address": "0x4004B4",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x4B8",
+   "address": "0x4004B8",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x4BC",
+   "address": "0x4004BC",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x4C0",
+   "address": "0x4004C0",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x4C4",
+   "address": "0x4004C4",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x4004cc",
+   "branch": {
+    "address": "0x4004CC",
+    "offset": "0x4CC"
+   }
+  },
+  {
+   "offset": "0x4C8",
+   "address": "0x4004C8",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x4CC",
+   "address": "0x4004CC",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x4D0",
+   "address": "0x4004D0",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x4D4",
+   "address": "0x4004D4",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x4D8",
+   "address": "0x4004D8",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x4004e0",
+   "branch": {
+    "address": "0x4004E0",
+    "offset": "0x4E0"
+   }
+  },
+  {
+   "offset": "0x4DC",
+   "address": "0x4004DC",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x4E0",
+   "address": "0x4004E0",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x4E4",
+   "address": "0x4004E4",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x4E8",
+   "address": "0x4004E8",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x4EC",
+   "address": "0x4004EC",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x4004f4",
+   "branch": {
+    "address": "0x4004F4",
+    "offset": "0x4F4"
+   }
+  },
+  {
+   "offset": "0x4F0",
+   "address": "0x4004F0",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x4F4",
+   "address": "0x4004F4",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x4F8",
+   "address": "0x4004F8",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x4FC",
+   "address": "0x4004FC",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x500",
+   "address": "0x400500",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x400508",
+   "branch": {
+    "address": "0x400508",
+    "offset": "0x508"
+   }
+  },
+  {
+   "offset": "0x504",
+   "address": "0x400504",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x508",
+   "address": "0x400508",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x50C",
+   "address": "0x40050C",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x510",
+   "address": "0x400510",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x514",
+   "address": "0x400514",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x40051c",
+   "branch": {
+    "address": "0x40051C",
+    "offset": "0x51C"
+   }
+  },
+  {
+   "offset": "0x518",
+   "address": "0x400518",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x51C",
+   "address": "0x40051C",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x520",
+   "address": "0x400520",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x524",
+   "address": "0x400524",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x528",
+   "address": "0x400528",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x400530",
+   "branch": {
+    "address": "0x400530",
+    "offset": "0x530"
+   }
+  },
+  {
+   "offset": "0x52C",
+   "address": "0x40052C",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x530",
+   "address": "0x400530",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x534",
+   "address": "0x400534",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x538",
+   "address": "0x400538",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x53C",
+   "address": "0x40053C",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x400544",
+   "branch": {
+    "address": "0x400544",
+    "offset": "0x544"
+   }
+  },
+  {
+   "offset": "0x540",
+   "address": "0x400540",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x544",
+   "address": "0x400544",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x548",
+   "address": "0x400548",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x54C",
+   "address": "0x40054C",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x550",
+   "address": "0x400550",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x400558",
+   "branch": {
+    "address": "0x400558",
+    "offset": "0x558"
+   }
+  },
+  {
+   "offset": "0x554",
+   "address": "0x400554",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x558",
+   "address": "0x400558",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x55C",
+   "address": "0x40055C",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x560",
+   "address": "0x400560",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x564",
+   "address": "0x400564",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x40056c",
+   "branch": {
+    "address": "0x40056C",
+    "offset": "0x56C"
+   }
+  },
+  {
+   "offset": "0x568",
+   "address": "0x400568",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x56C",
+   "address": "0x40056C",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x570",
+   "address": "0x400570",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x574",
+   "address": "0x400574",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x578",
+   "address": "0x400578",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x400580",
+   "branch": {
+    "address": "0x400580",
+    "offset": "0x580"
+   }
+  },
+  {
+   "offset": "0x57C",
+   "address": "0x40057C",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x580",
+   "address": "0x400580",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x584",
+   "address": "0x400584",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x588",
+   "address": "0x400588",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x58C",
+   "address": "0x40058C",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x400594",
+   "branch": {
+    "address": "0x400594",
+    "offset": "0x594"
+   }
+  },
+  {
+   "offset": "0x590",
+   "address": "0x400590",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x594",
+   "address": "0x400594",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x598",
+   "address": "0x400598",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x59C",
+   "address": "0x40059C",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x5A0",
+   "address": "0x4005A0",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x4005a8",
+   "branch": {
+    "address": "0x4005A8",
+    "offset": "0x5A8"
+   }
+  },
+  {
+   "offset": "0x5A4",
+   "address": "0x4005A4",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x5A8",
+   "address": "0x4005A8",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x5AC",
+   "address": "0x4005AC",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x5B0",
+   "address": "0x4005B0",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x5B4",
+   "address": "0x4005B4",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x4005bc",
+   "branch": {
+    "address": "0x4005BC",
+    "offset": "0x5BC"
+   }
+  },
+  {
+   "offset": "0x5B8",
+   "address": "0x4005B8",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x5BC",
+   "address": "0x4005BC",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x5C0",
+   "address": "0x4005C0",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x5C4",
+   "address": "0x4005C4",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x5C8",
+   "address": "0x4005C8",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x4005d0",
+   "branch": {
+    "address": "0x4005D0",
+    "offset": "0x5D0"
+   }
+  },
+  {
+   "offset": "0x5CC",
+   "address": "0x4005CC",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x5D0",
+   "address": "0x4005D0",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x5D4",
+   "address": "0x4005D4",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x5D8",
+   "address": "0x4005D8",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x5DC",
+   "address": "0x4005DC",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x4005e4",
+   "branch": {
+    "address": "0x4005E4",
+    "offset": "0x5E4"
+   }
+  },
+  {
+   "offset": "0x5E0",
+   "address": "0x4005E0",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x5E4",
+   "address": "0x4005E4",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x5E8",
+   "address": "0x4005E8",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x5EC",
+   "address": "0x4005EC",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x5F0",
+   "address": "0x4005F0",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x4005f8",
+   "branch": {
+    "address": "0x4005F8",
+    "offset": "0x5F8"
+   }
+  },
+  {
+   "offset": "0x5F4",
+   "address": "0x4005F4",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x5F8",
+   "address": "0x4005F8",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x5FC",
+   "address": "0x4005FC",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x600",
+   "address": "0x400600",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x604",
+   "address": "0x400604",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x40060c",
+   "branch": {
+    "address": "0x40060C",
+    "offset": "0x60C"
+   }
+  },
+  {
+   "offset": "0x608",
+   "address": "0x400608",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x60C",
+   "address": "0x40060C",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x610",
+   "address": "0x400610",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x614",
+   "address": "0x400614",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x618",
+   "address": "0x400618",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x400620",
+   "branch": {
+    "address": "0x400620",
+    "offset": "0x620"
+   }
+  },
+  {
+   "offset": "0x61C",
+   "address": "0x40061C",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x620",
+   "address": "0x400620",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x624",
+   "address": "0x400624",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x628",
+   "address": "0x400628",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x62C",
+   "address": "0x40062C",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x400634",
+   "branch": {
+    "address": "0x400634",
+    "offset": "0x634"
+   }
+  },
+  {
+   "offset": "0x630",
+   "address": "0x400630",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x634",
+   "address": "0x400634",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x638",
+   "address": "0x400638",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x63C",
+   "address": "0x40063C",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x640",
+   "address": "0x400640",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x400648",
+   "branch": {
+    "address": "0x400648",
+    "offset": "0x648"
+   }
+  },
+  {
+   "offset": "0x644",
+   "address": "0x400644",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x648",
+   "address": "0x400648",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x64C",
+   "address": "0x40064C",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x650",
+   "address": "0x400650",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x654",
+   "address": "0x400654",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x40065c",
+   "branch": {
+    "address": "0x40065C",
+    "offset": "0x65C"
+   }
+  },
+  {
+   "offset": "0x658",
+   "address": "0x400658",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x65C",
+   "address": "0x40065C",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x660",
+   "address": "0x400660",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x664",
+   "address": "0x400664",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x668",
+   "address": "0x400668",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x400670",
+   "branch": {
+    "address": "0x400670",
+    "offset": "0x670"
+   }
+  },
+  {
+   "offset": "0x66C",
+   "address": "0x40066C",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x670",
+   "address": "0x400670",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x674",
+   "address": "0x400674",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x678",
+   "address": "0x400678",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x67C",
+   "address": "0x40067C",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x400684",
+   "branch": {
+    "address": "0x400684",
+    "offset": "0x684"
+   }
+  },
+  {
+   "offset": "0x680",
+   "address": "0x400680",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x684",
+   "address": "0x400684",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x688",
+   "address": "0x400688",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x68C",
+   "address": "0x40068C",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x690",
+   "address": "0x400690",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x400698",
+   "branch": {
+    "address": "0x400698",
+    "offset": "0x698"
+   }
+  },
+  {
+   "offset": "0x694",
+   "address": "0x400694",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x698",
+   "address": "0x400698",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x69C",
+   "address": "0x40069C",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x6A0",
+   "address": "0x4006A0",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x6A4",
+   "address": "0x4006A4",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x4006ac",
+   "branch": {
+    "address": "0x4006AC",
+    "offset": "0x6AC"
+   }
+  },
+  {
+   "offset": "0x6A8",
+   "address": "0x4006A8",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x6AC",
+   "address": "0x4006AC",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x6B0",
+   "address": "0x4006B0",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x6B4",
+   "address": "0x4006B4",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x6B8",
+   "address": "0x4006B8",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x4006c0",
+   "branch": {
+    "address": "0x4006C0",
+    "offset": "0x6C0"
+   }
+  },
+  {
+   "offset": "0x6BC",
+   "address": "0x4006BC",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x6C0",
+   "address": "0x4006C0",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x6C4",
+   "address": "0x4006C4",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x6C8",
+   "address": "0x4006C8",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x6CC",
+   "address": "0x4006CC",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x4006d4",
+   "branch": {
+    "address": "0x4006D4",
+    "offset": "0x6D4"
+   }
+  },
+  {
+   "offset": "0x6D0",
+   "address": "0x4006D0",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x6D4",
+   "address": "0x4006D4",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x6D8",
+   "address": "0x4006D8",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x6DC",
+   "address": "0x4006DC",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x6E0",
+   "address": "0x4006E0",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x4006e8",
+   "branch": {
+    "address": "0x4006E8",
+    "offset": "0x6E8"
+   }
+  },
+  {
+   "offset": "0x6E4",
+   "address": "0x4006E4",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x6E8",
+   "address": "0x4006E8",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x6EC",
+   "address": "0x4006EC",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x6F0",
+   "address": "0x4006F0",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x6F4",
+   "address": "0x4006F4",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x4006fc",
+   "branch": {
+    "address": "0x4006FC",
+    "offset": "0x6FC"
+   }
+  },
+  {
+   "offset": "0x6F8",
+   "address": "0x4006F8",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x6FC",
+   "address": "0x4006FC",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x700",
+   "address": "0x400700",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x704",
+   "address": "0x400704",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x708",
+   "address": "0x400708",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x400710",
+   "branch": {
+    "address": "0x400710",
+    "offset": "0x710"
+   }
+  },
+  {
+   "offset": "0x70C",
+   "address": "0x40070C",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x710",
+   "address": "0x400710",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x714",
+   "address": "0x400714",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x718",
+   "address": "0x400718",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x71C",
+   "address": "0x40071C",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x400724",
+   "branch": {
+    "address": "0x400724",
+    "offset": "0x724"
+   }
+  },
+  {
+   "offset": "0x720",
+   "address": "0x400720",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x724",
+   "address": "0x400724",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x728",
+   "address": "0x400728",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x72C",
+   "address": "0x40072C",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x730",
+   "address": "0x400730",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x400738",
+   "branch": {
+    "address": "0x400738",
+    "offset": "0x738"
+   }
+  },
+  {
+   "offset": "0x734",
+   "address": "0x400734",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x738",
+   "address": "0x400738",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x73C",
+   "address": "0x40073C",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x740",
+   "address": "0x400740",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x744",
+   "address": "0x400744",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x40074c",
+   "branch": {
+    "address": "0x40074C",
+    "offset": "0x74C"
+   }
+  },
+  {
+   "offset": "0x748",
+   "address": "0x400748",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x74C",
+   "address": "0x40074C",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x750",
+   "address": "0x400750",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x754",
+   "address": "0x400754",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x758",
+   "address": "0x400758",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x400760",
+   "branch": {
+    "address": "0x400760",
+    "offset": "0x760"
+   }
+  },
+  {
+   "offset": "0x75C",
+   "address": "0x40075C",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x760",
+   "address": "0x400760",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x764",
+   "address": "0x400764",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x768",
+   "address": "0x400768",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x76C",
+   "address": "0x40076C",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x400774",
+   "branch": {
+    "address": "0x400774",
+    "offset": "0x774"
+   }
+  },
+  {
+   "offset": "0x770",
+   "address": "0x400770",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x774",
+   "address": "0x400774",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x778",
+   "address": "0x400778",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x77C",
+   "address": "0x40077C",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x780",
+   "address": "0x400780",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x400788",
+   "branch": {
+    "address": "0x400788",
+    "offset": "0x788"
+   }
+  },
+  {
+   "offset": "0x784",
+   "address": "0x400784",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x788",
+   "address": "0x400788",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x78C",
+   "address": "0x40078C",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x790",
+   "address": "0x400790",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x794",
+   "address": "0x400794",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x40079c",
+   "branch": {
+    "address": "0x40079C",
+    "offset": "0x79C"
+   }
+  },
+  {
+   "offset": "0x798",
+   "address": "0x400798",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x79C",
+   "address": "0x40079C",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x7A0",
+   "address": "0x4007A0",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x7A4",
+   "address": "0x4007A4",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x7A8",
+   "address": "0x4007A8",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x4007b0",
+   "branch": {
+    "address": "0x4007B0",
+    "offset": "0x7B0"
+   }
+  },
+  {
+   "offset": "0x7AC",
+   "address": "0x4007AC",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x7B0",
+   "address": "0x4007B0",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x7B4",
+   "address": "0x4007B4",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x7B8",
+   "address": "0x4007B8",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x7BC",
+   "address": "0x4007BC",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x4007c4",
+   "branch": {
+    "address": "0x4007C4",
+    "offset": "0x7C4"
+   }
+  },
+  {
+   "offset": "0x7C0",
+   "address": "0x4007C0",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x7C4",
+   "address": "0x4007C4",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x7C8",
+   "address": "0x4007C8",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x7CC",
+   "address": "0x4007CC",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x7D0",
+   "address": "0x4007D0",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x4007d8",
+   "branch": {
+    "address": "0x4007D8",
+    "offset": "0x7D8"
+   }
+  },
+  {
+   "offset": "0x7D4",
+   "address": "0x4007D4",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x7D8",
+   "address": "0x4007D8",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x7DC",
+   "address": "0x4007DC",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x7E0",
+   "address": "0x4007E0",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x7E4",
+   "address": "0x4007E4",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x4007ec",
+   "branch": {
+    "address": "0x4007EC",
+    "offset": "0x7EC"
+   }
+  },
+  {
+   "offset": "0x7E8",
+   "address": "0x4007E8",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x7EC",
+   "address": "0x4007EC",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x7F0",
+   "address": "0x4007F0",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x7F4",
+   "address": "0x4007F4",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x7F8",
+   "address": "0x4007F8",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x400800",
+   "branch": {
+    "address": "0x400800",
+    "offset": "0x800"
+   }
+  },
+  {
+   "offset": "0x7FC",
+   "address": "0x4007FC",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x800",
+   "address": "0x400800",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x804",
+   "address": "0x400804",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x808",
+   "address": "0x400808",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x80C",
+   "address": "0x40080C",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x400814",
+   "branch": {
+    "address": "0x400814",
+    "offset": "0x814"
+   }
+  },
+  {
+   "offset": "0x810",
+   "address": "0x400810",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x814",
+   "address": "0x400814",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x818",
+   "address": "0x400818",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x81C",
+   "address": "0x40081C",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x820",
+   "address": "0x400820",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x400828",
+   "branch": {
+    "address": "0x400828",
+    "offset": "0x828"
+   }
+  },
+  {
+   "offset": "0x824",
+   "address": "0x400824",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x828",
+   "address": "0x400828",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x82C",
+   "address": "0x40082C",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x830",
+   "address": "0x400830",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x834",
+   "address": "0x400834",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x40083c",
+   "branch": {
+    "address": "0x40083C",
+    "offset": "0x83C"
+   }
+  },
+  {
+   "offset": "0x838",
+   "address": "0x400838",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x83C",
+   "address": "0x40083C",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x840",
+   "address": "0x400840",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x844",
+   "address": "0x400844",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x848",
+   "address": "0x400848",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x400850",
+   "branch": {
+    "address": "0x400850",
+    "offset": "0x850"
+   }
+  },
+  {
+   "offset": "0x84C",
+   "address": "0x40084C",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x850",
+   "address": "0x400850",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x854",
+   "address": "0x400854",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x858",
+   "address": "0x400858",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x85C",
+   "address": "0x40085C",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x400864",
+   "branch": {
+    "address": "0x400864",
+    "offset": "0x864"
+   }
+  },
+  {
+   "offset": "0x860",
+   "address": "0x400860",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x864",
+   "address": "0x400864",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x868",
+   "address": "0x400868",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x86C",
+   "address": "0x40086C",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x870",
+   "address": "0x400870",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x400878",
+   "branch": {
+    "address": "0x400878",
+    "offset": "0x878"
+   }
+  },
+  {
+   "offset": "0x874",
+   "address": "0x400874",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x878",
+   "address": "0x400878",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x87C",
+   "address": "0x40087C",
+   "bytes": "254440B8",
+   "text": "ldr w5, [x1], #0x4",
+   "branch": null
+  },
+  {
+   "offset": "0x880",
+   "address": "0x400880",
+   "bytes": "8400050B",
+   "text": "add w4, w4, w5",
+   "branch": null
+  },
+  {
+   "offset": "0x884",
+   "address": "0x400884",
+   "bytes": "45003836",
+   "text": "tbz w5, #0x7, 0x40088c",
+   "branch": {
+    "address": "0x40088C",
+    "offset": "0x88C"
+   }
+  },
+  {
+   "offset": "0x888",
+   "address": "0x400888",
+   "bytes": "84081E52",
+   "text": "eor w4, w4, #0x1c",
+   "branch": null
+  },
+  {
+   "offset": "0x88C",
+   "address": "0x40088C",
+   "bytes": "84748413",
+   "text": "ror w4, w4, #0x1d",
+   "branch": null
+  },
+  {
+   "offset": "0x890",
+   "address": "0x400890",
+   "bytes": "0A0C40B9",
+   "text": "ldr w10, [x0, #0xc]",
+   "branch": null
+  },
+  {
+   "offset": "0x894",
+   "address": "0x400894",
+   "bytes": "5F01086B",
+   "text": "cmp w10, w8",
+   "branch": null
+  },
+  {
+   "offset": "0x898",
+   "address": "0x400898",
+   "bytes": "C3000054",
+   "text": "b.lo 0x4008b0",
+   "branch": {
+    "address": "0x4008B0",
+    "offset": "0x8B0"
+   }
+  },
+  {
+   "offset": "0x89C",
+   "address": "0x40089C",
+   "bytes": "490040B9",
+   "text": "ldr w9, [x2]",
+   "branch": null
+  },
+  {
+   "offset": "0x8A0",
+   "address": "0x4008A0",
+   "bytes": "2901084B",
+   "text": "sub w9, w9, w8",
+   "branch": null
+  },
+  {
+   "offset": "0x8A4",
+   "address": "0x4008A4",
+   "bytes": "490000B9",
+   "text": "str w9, [x2]",
+   "branch": null
+  },
+  {
+   "offset": "0x8A8",
+   "address": "0x4008A8",
+   "bytes": "E003042A",
+   "text": "mov w0, w4",
+   "branch": null
+  },
+  {
+   "offset": "0x8AC",
+   "address": "0x4008AC",
+   "bytes": "C0035FD6",
+   "text": "ret",
+   "branch": null
+  },
+  {
+   "offset": "0x8B0",
+   "address": "0x4008B0",
+   "bytes": "00008012",
+   "text": "mov w0, #0xffffffff",
+   "branch": null
+  },
+  {
+   "offset": "0x8B4",
+   "address": "0x4008B4",
+   "bytes": "C0035FD6",
+   "text": "ret",
+   "branch": null
+  },
+  {
+   "offset": "0x8B8",
+   "address": "0x4008B8",
+   "bytes": "C0035FD6",
+   "text": "ret",
+   "branch": null
+  }
+ ]
+}
