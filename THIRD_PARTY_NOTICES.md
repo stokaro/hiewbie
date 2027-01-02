@@ -30,7 +30,7 @@ inspected license files, and the native/core boundary are recorded in the
 | twox-hash, Zstandard content checksum | `2.1.5` | MIT |
 | regex-lite, portable core | `0.1.9` | MIT OR Apache-2.0 |
 | rustc-demangle, portable Decode listing | `0.1.28` | MIT OR Apache-2.0 |
-| demangler, selected portable Decode symbol ABIs | `0.5.1` | MIT OR Apache-2.0 |
+| demangler, selected portable Decode symbol ABIs | `0.6.4` | MIT OR Apache-2.0 |
 | Serde, portable core and adapters | `1.0.230` | MIT OR Apache-2.0 |
 | Serde JSON, `xtask` and browser adapter | `1.0.157` | MIT OR Apache-2.0 |
 

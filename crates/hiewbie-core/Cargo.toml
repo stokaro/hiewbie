@@ -17,7 +17,7 @@ unicode-segmentation = "=1.14.0"
 unicode-width = "=0.2.3"
 regex-lite = { version = "=0.1.9", default-features = false, features = ["std", "string"] }
 rustc-demangle = { version = "=0.1.28", default-features = false }
-demangler = { version = "=0.6.2", default-features = false, features = ["cpp-itanium", "cpp-msvc", "swift", "d", "fortran"] }
+demangler = { version = "=0.6.4", default-features = false, features = ["cpp-itanium", "cpp-msvc", "swift", "d", "fortran"] }
 wasmparser = { version = "=0.264.0", default-features = false, features = ["std", "validate", "features"] }
 flate2 = { version = "=1.2.0", default-features = false, features = ["rust_backend"] }
 ruzstd = { version = "=0.9.1", default-features = false, features = ["hash", "std"] }

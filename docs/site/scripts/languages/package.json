@@ -5,7 +5,7 @@
   "description": "The npm compilers that languages.py uses for the first plugin.",
   "license": "MIT",
   "dependencies": {
-    "assemblyscript": "0.28.21",
+    "assemblyscript": "0.28.22",
     "wabt": "1.0.39"
   }
 }
