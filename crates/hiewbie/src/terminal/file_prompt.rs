@@ -47,6 +47,8 @@ pub(super) enum Purpose {
         label: String,
         origin: Box<AnalysisDialog>,
     },
+    /// The other file of a comparison.
+    Compare,
 }
 
 pub(super) struct FilePrompt {
@@ -95,6 +97,11 @@ impl FilePrompt {
             keys_shown: true,
             ..Self::new(None, folder)
         }
+    }
+
+    /// Asks for the file to compare with the open one.
+    pub(super) fn for_compare(previous: Option<&str>, folder: Option<PathBuf>) -> Self {
+        Self::for_decoder(Purpose::Compare, previous, folder)
     }
 
     /// The file is not what the window asks for.
@@ -210,6 +217,7 @@ impl FilePrompt {
         let title = match &self.purpose {
             Purpose::State => " Save state file name ".to_owned(),
             Purpose::Decoder { label, .. } => format!(" {} ", escaped_text(label)),
+            Purpose::Compare => " Compare with the file ".to_owned(),
         };
         let surface = titled_file_prompt_surface(
             frame,

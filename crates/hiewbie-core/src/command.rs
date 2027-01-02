@@ -617,6 +617,8 @@ pub enum ViewControl {
     WidenOpcodeColumn,
     /// Show the complete text of the current Decode row.
     CodeRow,
+    /// Compare the document with another file.
+    CompareFile,
     /// Ask for a text to highlight in the rows of Decode.
     HighlightCode,
     ToggleCodeImportNames,
