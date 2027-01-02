@@ -29,7 +29,7 @@ use ratatui::{
     layout::{Margin, Rect},
     style::{Color, Style},
     text::{Line, Span},
-    widgets::{Block, Paragraph},
+    widgets::{Block, BorderType, Clear, Paragraph},
 };
 
 use crate::clipboard::{self, Copied};
@@ -56,10 +56,13 @@ use super::analysis::AnalysisPage;
 use super::annotations::mark_style;
 use super::field::{History, TextField};
 use super::file_picker::utc_time;
+use super::hem::CLIPPED;
 use super::hex_view::BYTE_BODY;
-use super::modal_keys::{self, Binding, NamedKey};
+use super::list_window::{ListWindow, ROW, first_row, row_style, text_width};
+use super::modal_keys::{self, Bar, Binding, NamedKey};
 use super::mouse::{ListGesture, ListPointer, set_progress_close};
-use super::render::{self, ACTIVE, FOCUSED_ROW, PANEL, YES_OR_NO, dialog_surface_layout, row};
+use super::render::{self, FOCUSED_ROW, HEADER, PANEL, YES_OR_NO, list_surface_layout, popup, row};
+use super::symbols::arrowed;
 use super::{
     Dialog, EditorBackend, Help, HelpTopic, TerminalGuard, Ui, UiAction, escaped_text,
     is_control_char, redraw_after_worker_resume, save,
@@ -283,6 +286,9 @@ pub(super) struct ResidentExtension {
     pointer: ListPointer,
     /// The grid of a pixels view, which it shows instead of rows.
     pixels: Option<Box<PixelView>>,
+    help: Option<Help>,
+    /// The last drawing was a window over the document, not a pane beside it.
+    window: bool,
 }
 
 #[cfg(test)]
@@ -544,13 +550,14 @@ const ADDRESS_COLUMNS: u16 = 9;
 
 /// How much of a view with many rows fits into the dialog.
 pub(super) fn view_size(area: Rect) -> ViewSize {
-    let (frame, footer) = (8, 7);
+    // The frame with its margins, and the bar with the free rows around the list.
+    let (frame, outside) = (8, 7);
     ViewSize {
         columns: view_dialog_width(area)
             .min(area.width)
             .saturating_sub(frame + ADDRESS_COLUMNS)
             .clamp(1, MAX_VIEW_ROW_CHARS as u16),
-        rows: area.height.saturating_sub(1 + footer).max(1),
+        rows: area.height.saturating_sub(1 + outside).max(1),
     }
 }
 
@@ -559,8 +566,8 @@ fn view_dialog_width(area: Rect) -> u16 {
     area.width.saturating_sub(2).clamp(66, 137)
 }
 
-/// Document and resident regions. A narrow terminal shows one page at a
-/// time; Tab enters the resident page and Escape returns to the editor.
+/// Document and resident regions. On a narrow terminal the view is a window
+/// over the document while it has the keys.
 pub(super) fn resident_layout(area: Rect, focused: bool) -> (Option<Rect>, Option<Rect>) {
     if area.width >= 96 {
         let resident_width = (area.width / 3).clamp(34, 60);
@@ -577,21 +584,35 @@ pub(super) fn resident_layout(area: Rect, focused: bool) -> (Option<Rect>, Optio
             }),
         );
     }
-    if focused {
-        (None, Some(area))
-    } else {
-        (Some(area), None)
-    }
+    (Some(area), focused.then_some(area))
+}
+
+/// The surface of a resident view over the document of a narrow screen: that of HIEW's
+/// lists of 72 columns.
+fn resident_window(area: Rect) -> Rect {
+    let below_title = Rect::new(
+        area.x,
+        area.y.saturating_add(1),
+        area.width,
+        area.height.saturating_sub(1),
+    );
+    popup(below_title, 76, area.height.saturating_sub(4))
 }
 
 fn resident_view_size(area: Rect, focused: bool) -> ViewSize {
-    let region = resident_layout(area, focused).1.unwrap_or(area);
+    // A frame with a free column at each side, and the margin of a window.
+    let (width, height) = match resident_layout(area, focused).1 {
+        Some(pane) if pane.width < area.width => (pane.width, pane.height),
+        _ => {
+            let window = resident_window(area);
+            (window.width.saturating_sub(4), window.height)
+        }
+    };
     ViewSize {
-        columns: region
-            .width
-            .saturating_sub(2 + ADDRESS_COLUMNS)
+        columns: width
+            .saturating_sub(4 + ADDRESS_COLUMNS)
             .clamp(1, MAX_VIEW_ROW_CHARS as u16),
-        rows: region.height.saturating_sub(4).max(1),
+        rows: height.saturating_sub(4).max(1),
     }
 }
 
@@ -1081,329 +1102,353 @@ impl ExtensionPicker {
             self.pointer.frame(Rect::default(), 0, 0, close);
             return;
         }
-        let view_rows = self
-            .results
-            .as_ref()
-            .filter(|results| results.viewing)
-            .map(|results| results.view.len());
-        let (width, height) = match view_rows {
-            _ if self.form.is_some() => (66, 10),
-            Some(view_rows) => (
-                view_dialog_width(area),
-                (view_rows as u16).saturating_add(7).max(10),
-            ),
-            None => (66, 17),
-        };
-        let index = self
-            .results
-            .as_ref()
-            .filter(|r| r.image_index && r.viewing && self.path.is_none() && self.form.is_none());
-        let surface = if let Some(results) = index {
-            let document = results.manifest.formats.is_empty();
-            let footer = if let Some(error) = &self.error {
-                format!(" {} ", escaped_text(error))
-            } else if document && let Some(message) = &results.message {
-                format!(" {} ", escaped_text(message))
+        if self.path.is_some() {
+            // The prompt stands over the list that it was opened from.
+            if self.results.is_some() {
+                self.render_results(frame, area);
             } else {
-                let position = format!("{}/{}", results.view_selected + 1, results.view.len());
-                match results.row_action() {
-                    Some(action) => format!(" {position}   Enter {action} "),
-                    None => format!(" {position} "),
-                }
-            };
-            let title = if document {
-                format!(
-                    " {}  {}/{} ",
-                    escaped_text(&results.manifest.name),
-                    results.view_selected + 1,
-                    results.view.len()
-                )
-            } else {
-                let name = results.message.as_deref().unwrap_or(&results.manifest.name);
-                format!(" {} ", escaped_text(name))
-            };
-            let height = area.height.saturating_sub(4);
-            let height = if document {
-                height.min((results.view.len() as u16).saturating_add(4))
-            } else {
-                height
-            };
-            render::centered_table(
-                frame,
-                area,
-                if document {
-                    view_dialog_width(area).max(76)
-                } else {
-                    76
-                },
-                height,
-                title.into(),
-                footer.into(),
-            )
-        } else {
-            let title = Line::from(" Extensions ").centered();
-            let copies = self.path.is_some()
-                && self
-                    .results
-                    .as_ref()
-                    .is_some_and(|results| results.manifest.output == Some(OutputKind::Text));
-            let other = self.results.as_ref().filter(|_| self.path.is_none());
-            let keys = match other {
-                _ if copies => " '*' = save to clipboard ",
-                Some(results) if results.viewing && !results.findings.is_empty() => {
-                    " 'Tab' = findings "
-                }
-                Some(results) if !results.viewing && !results.view.is_empty() => " 'Tab' = view ",
-                _ => "",
-            };
-            let keys = Line::from(keys).centered();
-            let mut surface = render::two_title_dialog(frame, area, width, height, title, keys);
-            surface.content = surface.content.inner(Margin::new(1, 0));
-            surface
-        };
-        let body = surface.content;
-        if let Some(path) = &self.path {
-            self.pointer.frame(Rect::default(), 0, 0, surface.close);
-            let saving = self.results.as_ref();
-            let hint = match saving.and_then(|results| results.derived_summary()) {
-                Some(summary) => format!("A new file with {summary}"),
-                None => "A binary .hxe extension".into(),
-            };
-            let history = if saving.is_some() {
-                save_history
-            } else {
-                load_history
-            };
-            let field = row(body, 0);
-            frame.render_widget(Paragraph::new("Path: ").style(FOCUSED_ROW), field);
-            if field.width > 6 {
-                path.render(
-                    frame,
-                    Rect::new(field.x + 6, field.y, field.width - 6, 1),
-                    true,
-                    false,
-                );
+                // The prompt has the error.
+                let error = self.error.take();
+                catalog::render(self, frame, area, entries);
+                self.error = error;
             }
-            frame.render_widget(
-                Paragraph::new(self.error.as_deref().unwrap_or(&hint)).style(PANEL),
-                row(body, 1),
-            );
-            path.render_history(frame, area, history);
+            self.render_path(frame, area, load_history, save_history);
             return;
         }
-
         if let Some(form) = &self.form {
+            let title = Line::from(" Extensions ").centered();
+            let surface = render::two_title_dialog(frame, area, 66, 10, title, Line::default());
+            let body = surface.content.inner(Margin::new(1, 0));
             self.pointer.frame(Rect::default(), 0, 0, surface.close);
             form.render(frame, body, self.error.as_deref());
             return;
         }
+        self.render_results(frame, area);
+    }
 
-        let height = usize::from(if index.is_some() {
-            body.height
+    /// The prompt for the path of an extension to load or of a file to save.
+    fn render_path(
+        &mut self,
+        frame: &mut Frame<'_>,
+        area: Rect,
+        load_history: &History<String>,
+        save_history: &History<String>,
+    ) {
+        let Some(path) = &self.path else {
+            return;
+        };
+        let saving = self.results.as_ref();
+        let copies =
+            saving.is_some_and(|results| results.manifest.output == Some(OutputKind::Text));
+        let keys = if copies {
+            " '*' = save to clipboard "
         } else {
-            body.height.saturating_sub(3)
-        });
-        if let Some(results) = &mut self.results
-            && results.viewing
-        {
-            results.show_part(usize::from(body.width.saturating_sub(ADDRESS_COLUMNS)));
-            let first = results
-                .view_selected
-                .saturating_sub(height.saturating_sub(1));
-            self.pointer.frame(
-                Rect {
-                    height: height as u16,
-                    ..body
-                },
-                first,
-                results.view.len(),
-                surface.close,
+            ""
+        };
+        let title = Line::from(" Extensions ").centered();
+        let keys = Line::from(keys).centered();
+        let surface = render::two_title_dialog(frame, area, 66, 6, title, keys);
+        let body = surface.content.inner(Margin::new(1, 0));
+        self.pointer.frame(Rect::default(), 0, 0, surface.close);
+        let hint = match saving.and_then(|results| results.derived_summary()) {
+            Some(summary) => format!("A new file with {summary}"),
+            None => "A binary .hxe extension".into(),
+        };
+        let history = if saving.is_some() {
+            save_history
+        } else {
+            load_history
+        };
+        let field = row(body, 0);
+        frame.render_widget(Paragraph::new("Path: ").style(PANEL), field);
+        if field.width > 6 {
+            path.render(
+                frame,
+                Rect::new(field.x + 6, field.y, field.width - 6, 1),
+                true,
+                true,
             );
-            for (index, view_row) in results.view.iter().enumerate().skip(first).take(height) {
-                let style = if index == results.view_selected {
-                    FOCUSED_ROW
-                } else if results.image_index {
-                    render::HEADER.fg(Color::Blue)
-                } else {
-                    PANEL
-                };
-                let line = view_line(
-                    results.base,
-                    view_row,
-                    results.column,
-                    (index == results.view_selected).then_some(results.view_column),
-                );
-                frame.render_widget(
-                    Paragraph::new(line).style(style),
-                    row(body, (index - first) as u16),
-                );
-            }
-            if results.image_index {
-                return;
-            }
-            let summary = results
-                .message
-                .as_deref()
-                .map_or_else(|| escaped_text(&results.manifest.name), escaped_text);
-            let footer = [
-                self.error.clone().unwrap_or(summary),
-                results
-                    .row_action()
-                    .map_or_else(String::new, |action| format!("Enter {action}")),
-            ];
-            for (index, label) in footer.into_iter().enumerate() {
-                frame.render_widget(
-                    Paragraph::new(label).style(PANEL),
-                    row(body, (height + 1 + index) as u16),
-                );
-            }
+        }
+        frame.render_widget(
+            Paragraph::new(self.error.as_deref().unwrap_or(&hint)).style(PANEL),
+            row(body, 1),
+        );
+        path.render_history(frame, area, history);
+    }
+
+    fn render_results(&mut self, frame: &mut Frame<'_>, area: Rect) {
+        let error = self.error.as_deref().filter(|_| self.path.is_none());
+        let Some(results) = &mut self.results else {
+            return;
+        };
+        if results.viewing && results.image_index {
+            render_index(frame, area, results, error, &mut self.pointer);
             return;
         }
-        if let Some(results) = &self.results {
-            let first = results.selected.saturating_sub(height.saturating_sub(1));
-            self.pointer.frame(
-                Rect {
-                    height: height as u16,
-                    ..body
-                },
-                first,
-                results.findings.len(),
-                surface.close,
-            );
-            for (index, finding) in results.findings.iter().enumerate().skip(first).take(height) {
-                let style = if index == results.selected {
-                    FOCUSED_ROW
-                } else {
-                    PANEL
-                };
-                frame.render_widget(
-                    Paragraph::new(finding_line(
-                        results.base,
-                        finding,
-                        index != results.selected,
-                    ))
-                    .style(style),
-                    row(body, (index - first) as u16),
-                );
-            }
-            let summary = match (&results.message, results.findings.len()) {
-                (Some(message), _) => escaped_text(message),
-                (None, 0) if results.derived.is_some() => escaped_text(&results.manifest.name),
-                (None, 0) => format!("{}: no findings", escaped_text(&results.manifest.name)),
-                (None, 1) => format!("{}: 1 finding", escaped_text(&results.manifest.name)),
-                (None, count) => {
-                    format!("{}: {count} findings", escaped_text(&results.manifest.name))
-                }
-            };
-            let output = results
-                .derived_summary()
-                .map_or_else(String::new, |derived| format!("Output: {derived}"));
-            let footer = [self.error.clone().unwrap_or(summary), output];
-            for (index, label) in footer.into_iter().enumerate() {
-                frame.render_widget(
-                    Paragraph::new(label).style(PANEL),
-                    row(body, (height + 1 + index) as u16),
-                );
-            }
+        let window = results_window(area, results.viewing);
+        let position = match results.len() {
+            0 => String::new(),
+            count => format!("{}/{count}", *results.selection() + 1),
+        };
+        let output = results
+            .derived_summary()
+            .filter(|_| !results.viewing)
+            .map_or_else(String::new, |derived| format!("Output: {derived}"));
+        let other = if results.viewing && !results.findings.is_empty() {
+            "'Tab' = findings"
+        } else if !results.viewing && !results.view.is_empty() {
+            "'Tab' = view"
+        } else {
+            ""
+        };
+        let action = results
+            .row_action()
+            .filter(|_| results.viewing)
+            .map_or_else(String::new, |action| format!("Enter {action}"));
+        let (state, mut note) = window.state([position, output, other.to_owned(), action]);
+        let name = escaped_text(&results.manifest.name);
+        let title = if results.viewing {
+            Line::from(format!(" {name} ")).centered()
+        } else {
+            finding_columns(&window)
+        };
+        let surface = window.render(frame, title, Line::from(state).centered());
+        let body = surface.content;
+        if results.viewing {
+            results.show_part(usize::from(body.width.saturating_sub(ADDRESS_COLUMNS)));
         }
+        let height = usize::from(body.height);
+        let (selected, count) = (*results.selection(), results.len());
+        let first = first_row(selected, height);
+        self.pointer.frame(body, first, count, surface.close);
+        for index in (first..count).take(height) {
+            let chosen = index == selected;
+            let line = if results.viewing {
+                let part = chosen.then_some(results.view_column);
+                let view_row = &results.view[index];
+                view_line(results.base, view_row, results.column, part)
+            } else {
+                finding_line(results.base, &results.findings[index], !chosen)
+            };
+            render_result_row(frame, body, index - first, line, row_style(chosen));
+        }
+        let summary = match (&results.message, count) {
+            (Some(message), _) => escaped_text(message),
+            (None, _) if results.viewing => name,
+            (None, 0) if results.derived.is_some() => name,
+            (None, 0) => format!("{name}: no findings"),
+            (None, 1) => format!("{name}: 1 finding"),
+            (None, count) => format!("{name}: {count} findings"),
+        };
+        note.insert(0, error.map_or(summary, escaped_text));
+        window.note(frame, &note.join(" | "));
+    }
+}
+
+/// The list of a module that has HIEW's directory window.
+fn render_index(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    results: &mut Results,
+    error: Option<&str>,
+    pointer: &mut ListPointer,
+) {
+    let document = results.manifest.formats.is_empty();
+    let footer = if let Some(error) = error {
+        format!(" {} ", escaped_text(error))
+    } else if document && let Some(message) = &results.message {
+        format!(" {} ", escaped_text(message))
+    } else {
+        let position = format!("{}/{}", results.view_selected + 1, results.view.len());
+        match results.row_action() {
+            Some(action) => format!(" {position}   Enter {action} "),
+            None => format!(" {position} "),
+        }
+    };
+    let title = if document {
+        format!(
+            " {}  {}/{} ",
+            escaped_text(&results.manifest.name),
+            results.view_selected + 1,
+            results.view.len()
+        )
+    } else {
+        let name = results.message.as_deref().unwrap_or(&results.manifest.name);
+        format!(" {} ", escaped_text(name))
+    };
+    let height = area.height.saturating_sub(4);
+    let (width, height) = if document {
+        (
+            view_dialog_width(area).max(76),
+            height.min((results.view.len() as u16).saturating_add(4)),
+        )
+    } else {
+        (76, height)
+    };
+    let surface = render::centered_table(frame, area, width, height, title.into(), footer.into());
+    let body = surface.content;
+    results.show_part(usize::from(body.width.saturating_sub(ADDRESS_COLUMNS)));
+    let height = usize::from(body.height);
+    let first = first_row(results.view_selected, height);
+    pointer.frame(body, first, results.view.len(), surface.close);
+    for (index, view_row) in results.view.iter().enumerate().skip(first).take(height) {
+        let chosen = index == results.view_selected;
+        let line = view_line(
+            results.base,
+            view_row,
+            results.column,
+            chosen.then_some(results.view_column),
+        );
+        frame.render_widget(
+            Paragraph::new(line).style(row_style(chosen)),
+            row(body, (index - first) as u16),
+        );
+    }
+}
+
+/// The list of the results, and of what a running analysis showed so far.
+fn results_window(area: Rect, viewing: bool) -> ListWindow {
+    let width = if viewing {
+        view_dialog_width(area)
+    } else {
+        text_width(area)
+    };
+    ListWindow::new(area, width, 1)
+}
+
+/// The names over the columns of `finding_line`.
+fn finding_columns(window: &ListWindow) -> Line<'static> {
+    window
+        .columns(&[(1, "Offset"), (10, "Size"), (16, "Finding")])
+        .into()
+}
+
+/// Draws a row with its own colors. HIEW's sign in the margin marks a row that
+/// is wider than the list.
+fn render_result_row(frame: &mut Frame<'_>, body: Rect, y: usize, line: Line<'_>, style: Style) {
+    let area = row(body, y as u16);
+    let wide = line.width() > usize::from(body.width);
+    frame.render_widget(Paragraph::new(line).style(style), area);
+    if wide {
+        frame.render_widget(
+            Paragraph::new(CLIPPED).style(HEADER),
+            Rect::new(area.right(), area.y, 1, 1),
+        );
     }
 }
 
 impl<S: ByteSource> Ui<S> {
     pub(super) fn render_resident_extension(&mut self, frame: &mut Frame<'_>, area: Rect) {
+        let layout = self.profile_layout;
         let Some(resident) = &mut self.extension_resident else {
             return;
         };
-        frame.render_widget(
-            Block::bordered()
-                .title(format!(" {} ", escaped_text(&resident.view.name)))
-                .style(PANEL),
-            area,
-        );
-        let body = area.inner(Margin::new(1, 1));
+        let message = resident.results.message.as_deref().map(escaped_text);
+        let said = match (&resident.stopped, &resident.pixels) {
+            (Some(stopped), _) => stopped.clone(),
+            (None, Some(pixels)) => match (&pixels.notice, message) {
+                (Some(notice), _) => notice.clone(),
+                (None, Some(message)) => message,
+                (None, None) => pixels.size_line(),
+            },
+            (None, None) => {
+                message.unwrap_or_else(|| format!("{} rows", resident.results.view.len()))
+            }
+        };
+        let width = area.width.min(resident_window(area).width.max(1));
+        let room = usize::from(width.saturating_sub(6));
+        let state = format!(" {} ", arrowed(&said, room));
+        // HIEW puts such a hint into the border: '*' = save to clipboard.
+        let key = if resident.focused { "" } else { "'Tab' = " };
+        let title = format!(" {key}{} ", escaped_text(&resident.view.name));
+        let title = Line::from(title).centered();
+        let state = Line::from(state).centered();
+        let bar = row(area, area.height.saturating_sub(1));
+        resident.window = area.width == frame.area().width;
+        let (body, close) = if resident.window {
+            let surface = list_surface_layout(frame, area, resident_window(area), title, state);
+            (surface.content, surface.close)
+        } else {
+            let pane = Rect::new(
+                area.x,
+                area.y.saturating_add(1),
+                area.width,
+                area.height.saturating_sub(2),
+            );
+            frame.render_widget(Clear, area);
+            frame.render_widget(Block::new().style(PANEL), row(area, 0));
+            let block = Block::bordered()
+                .border_type(BorderType::Double)
+                .title(title)
+                .title_bottom(state)
+                .style(HEADER);
+            let inner = block.inner(pane).inner(Margin::new(1, 0));
+            frame.render_widget(block, pane);
+            (inner, Rect::default())
+        };
+        if resident.focused || !resident.window {
+            let keys: &[Binding<ExtensionAction>] = if resident.focused {
+                &[Binding::help_key(ExtensionAction::Help)]
+            } else {
+                &[]
+            };
+            modal_keys::render(frame, bar, keys, Bar::Wide);
+        }
         if body.is_empty() {
             resident.pointer = ListPointer::default();
             return;
         }
-        let summary = row(body, body.height.saturating_sub(2));
-        let footer = row(body, body.height - 1);
-        // The pane is no window: Tab and Esc only move between it and the editor.
-        let hint = resident.stopped.as_deref().unwrap_or(if resident.focused {
-            "Esc editor | printable keys act"
-        } else {
-            "Tab focuses this view"
-        });
         if let Some(pixels) = &mut resident.pixels {
-            // The cell and its bytes, then the module's message.
+            // The cells, and one line with the selected cell and its bytes.
             let cells = Rect {
-                height: body.height.saturating_sub(3),
+                height: body.height.saturating_sub(1),
                 ..body
             };
             pixels.render(frame, cells);
             let (first, count) = pixels.lines();
-            resident.pointer.frame(cells, first, count, Rect::default());
-            let cell = row(body, body.height.saturating_sub(3));
-            if body.height >= 3 {
-                frame.render_widget(Paragraph::new(pixels.cell_line()).style(PANEL), cell);
+            resident.pointer.frame(cells, first, count, close);
+            let cell = row(body, body.height - 1);
+            frame.render_widget(Paragraph::new(pixels.cell_line()).style(HEADER), cell);
+        } else {
+            resident
+                .results
+                .show_part(usize::from(body.width.saturating_sub(ADDRESS_COLUMNS)));
+            let visible = usize::from(body.height);
+            let first = resident
+                .results
+                .view_selected
+                .saturating_sub(visible.saturating_sub(1));
+            let count = resident.results.view.len();
+            resident.pointer.frame(body, first, count, close);
+            let rows = resident.results.view.iter().enumerate();
+            for (index, view_row) in rows.skip(first).take(visible) {
+                let selected = index == resident.results.view_selected;
+                let style = match (selected, resident.focused) {
+                    (true, true) => FOCUSED_ROW,
+                    // The editor has the keys: only a trace of the selection.
+                    (true, false) => HEADER.fg(Color::White),
+                    (false, _) => ROW,
+                };
+                let line = view_line(
+                    resident.results.base,
+                    view_row,
+                    resident.results.column,
+                    selected.then_some(resident.results.view_column),
+                );
+                let place = row(body, (index - first) as u16);
+                frame.render_widget(Paragraph::new(line).style(style), place);
             }
-            let said = match (&pixels.notice, &resident.results.message) {
-                (Some(notice), _) => notice.clone(),
-                (None, Some(message)) => escaped_text(message),
-                (None, None) => pixels.size_line(),
-            };
-            frame.render_widget(Paragraph::new(said).style(PANEL), summary);
-            frame.render_widget(Paragraph::new(hint).style(PANEL), footer);
-            return;
         }
-        let rows = Rect {
-            height: body.height.saturating_sub(2),
-            ..body
-        };
-        resident
-            .results
-            .show_part(usize::from(rows.width.saturating_sub(ADDRESS_COLUMNS)));
-        let visible = usize::from(rows.height);
-        let first = resident
-            .results
-            .view_selected
-            .saturating_sub(visible.saturating_sub(1));
-        resident
-            .pointer
-            .frame(rows, first, resident.results.view.len(), Rect::default());
-        for (index, view_row) in resident
-            .results
-            .view
-            .iter()
-            .enumerate()
-            .skip(first)
-            .take(visible)
-        {
-            let style = if index == resident.results.view_selected {
-                if resident.focused {
-                    FOCUSED_ROW
-                } else {
-                    ACTIVE
-                }
-            } else {
-                PANEL
-            };
-            let line = view_line(
-                resident.results.base,
-                view_row,
-                resident.results.column,
-                (index == resident.results.view_selected).then_some(resident.results.view_column),
-            );
-            frame.render_widget(
-                Paragraph::new(line).style(style),
-                row(rows, (index - first) as u16),
-            );
+        if let Some(help) = &mut resident.help {
+            help.render(frame, frame.area(), layout);
         }
-        let said = resident.results.message.as_deref().map_or_else(
-            || format!("{} rows", resident.results.view.len()),
-            escaped_text,
-        );
-        frame.render_widget(Paragraph::new(said).style(PANEL), summary);
-        frame.render_widget(Paragraph::new(hint).style(PANEL), footer);
+    }
+
+    /// F1 in a resident view: what the module says about itself.
+    fn resident_help(resident: &ResidentExtension) -> Help {
+        let manifest = &resident.results.manifest;
+        let heading = format!("{} {}", manifest.name, manifest.version);
+        Help::new(HelpTopic::ResidentView).with_notes(heading, &manifest.help)
     }
 
     pub(super) fn extension_key(&mut self, mut picker: ExtensionPicker, key: KeyEvent) -> UiAction {
@@ -3053,6 +3098,8 @@ impl<S: ByteSource> Ui<S> {
                 pointer: ListPointer::default(),
                 pixels: pixel_view
                     .map(|_| Box::new(PixelView::new(report.pixels.unwrap_or_default()))),
+                help: None,
+                window: false,
             }));
             self.dialog = None;
         } else if let Some(resident) = &mut self.extension_resident
@@ -3495,6 +3542,15 @@ impl<S: ByteSource> Ui<S> {
             return None;
         }
         let mut resident = self.extension_resident.take()?;
+        let Some(key) = Help::route_key(&mut resident.help, key) else {
+            self.extension_resident = Some(resident);
+            return Some(UiAction::Continue);
+        };
+        if (key.code, key.modifiers) == (KeyCode::F(1), KeyModifiers::NONE) {
+            resident.help = Some(Self::resident_help(&resident));
+            self.extension_resident = Some(resident);
+            return Some(UiAction::Continue);
+        }
         if resident.pixels.is_some() {
             return Some(self.pixel_key(resident, key));
         }
@@ -3594,9 +3650,19 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn resident_mouse(&mut self, event: MouseEvent, now: Instant) -> Option<UiAction> {
+        const ESCAPE: KeyEvent = KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE);
+        let bar = self.viewport_area.bottom().saturating_sub(1);
         let (gesture, column, inside) = {
             let resident = self.extension_resident.as_mut()?;
-            let inside = resident.pointer.contains(event);
+            if let Some(help) = &mut resident.help {
+                return match help.mouse(event, now) {
+                    Some(true) => self.resident_key(ESCAPE),
+                    _ => Some(UiAction::Continue),
+                };
+            }
+            // Under a window the document takes no clicks, as under a dialog.
+            let inside = resident.pointer.contains(event)
+                || (resident.window && resident.focused && event.row < bar);
             let column = resident.pointer.column(event);
             (resident.pointer.gesture(event, now), column, inside)
         };
@@ -3633,7 +3699,7 @@ impl<S: ByteSource> Ui<S> {
                     KeyModifiers::NONE,
                 ))
             }
-            Some(ListGesture::Close) => None,
+            Some(ListGesture::Close) => self.resident_key(ESCAPE),
             None if inside => Some(UiAction::Continue),
             None => None,
         }
@@ -3997,7 +4063,7 @@ fn view_line(
             let (linked, after) = rest.split_at(part.len);
             for (text, style) in [
                 (before, Style::new()),
-                (linked, ACTIVE),
+                (linked, PART),
                 (after, Style::new()),
             ] {
                 add(&text.iter().collect::<String>(), style);
@@ -4006,7 +4072,7 @@ fn view_line(
         None => {
             for (text, role) in row.segments() {
                 let role = role.filter(|_| selected.is_none());
-                add(text, role.map_or_else(Style::new, row_style));
+                add(text, role.map_or_else(Style::new, role_style));
             }
         }
     }
@@ -4038,58 +4104,46 @@ pub(super) fn render_run(frame: &mut Frame<'_>, base: FileOffset, news: &News, c
     };
     let area = frame.area();
     frame.render_widget(Block::default().style(BYTE_BODY), area);
-    let rows = if report.view.is_empty() {
-        report.findings.len()
+    let viewing = !report.view.is_empty();
+    let window = results_window(area, viewing);
+    let (state, mut note) = window.state(["Esc stops and keeps these results".to_owned()]);
+    let title = if viewing {
+        Line::from(" Extensions ").centered()
     } else {
-        report.view.len()
+        finding_columns(&window)
     };
-    let surface = dialog_surface_layout(
-        frame,
-        area,
-        if report.view.is_empty() {
-            66
-        } else {
-            view_dialog_width(area)
-        },
-        (rows as u16).saturating_add(7).max(10),
-        Line::from(" Extensions ").centered(),
-        PANEL,
-    );
+    let surface = window.render(frame, title, Line::from(state).centered());
     set_progress_close(surface.close);
-    let body = surface.content.inner(Margin::new(1, 0));
-    let height = usize::from(body.height.saturating_sub(3));
-    let first = rows.saturating_sub(height);
-    let lines: Vec<Line<'_>> = if report.view.is_empty() {
-        let findings = report.findings.iter().skip(first);
-        findings
-            .map(|finding| finding_line(base, finding, true))
-            .collect()
+    let body = surface.content;
+    let count = if viewing {
+        report.view.len()
     } else {
-        let rows = report.view.iter().skip(first);
-        rows.map(|row| view_line(base, row, 0, None)).collect()
+        report.findings.len()
     };
-    let count = lines.len();
-    for (index, line) in lines.into_iter().enumerate() {
-        frame.render_widget(Paragraph::new(line).style(PANEL), row(body, index as u16));
+    let first = count.saturating_sub(body.height.into());
+    for index in first..count {
+        let line = if viewing {
+            view_line(base, &report.view[index], 0, None)
+        } else {
+            finding_line(base, &report.findings[index], true)
+        };
+        render_result_row(frame, body, index - first, line, ROW);
     }
     let said = [news.progress.as_deref(), report.message.as_deref()];
-    let said: Vec<_> = said.into_iter().flatten().map(escaped_text).collect();
-    let footer = [said.join(" | "), "Esc stops and keeps these results".into()];
-    let top = height.max(count) + 1;
-    for (index, line) in footer.into_iter().enumerate() {
-        frame.render_widget(
-            Paragraph::new(line).style(PANEL),
-            row(body, (top + index) as u16),
-        );
-    }
+    note.splice(0..0, said.into_iter().flatten().map(escaped_text));
+    window.note(frame, &note.join(" | "));
 }
 
-/// Colors that are readable on the panel of a dialog.
-fn row_style(style: RowStyle) -> Style {
-    Style::new().fg(match style {
-        RowStyle::Heading => Color::Blue,
+/// The selected part of the selected row: the colors of the current byte in
+/// HIEW's Hex.
+const PART: Style = render::SEARCH_HIT;
+
+/// Colors that are readable on the background of the rows.
+fn role_style(role: RowStyle) -> Style {
+    Style::new().fg(match role {
+        RowStyle::Heading => Color::Black,
         RowStyle::Dim => Color::DarkGray,
-        RowStyle::Good => Color::Green,
+        RowStyle::Good => Color::White,
         RowStyle::Warning => Color::Magenta,
         RowStyle::Error => Color::Red,
     })

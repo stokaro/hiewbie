@@ -482,13 +482,14 @@ The best answer is first: an exact ID or name, then another word for the task, t
 name with the words, then words with the same meaning, then the descriptions. Save, write,
 export and dump mean the same, and so do selection, block and range, so `save selection`,
 `dump block` and `write range` find `export block`. Between equal answers a command
-that works now comes first. One that does not work now is dim, and the last row of
-the window gives the reason. F2 `Steps` shows an example of the selected command
+that works now comes first. One that does not work now is gray, and the lower border
+of the list gives the reason. The rows under the list show the ID and the description of
+the selected command. F2 `Steps` shows an example of the selected command
 with its commands, keys and arguments, and what must be true before the first step.
 It runs nothing, and Esc returns to the list ([H01-07](ux-deviations.md#h01-07)).
 
-Use Up or Down to choose an entry, and press Enter. For commands with arguments, the next panel shows
-the schema and accepts a JSON object. F1 opens Help for the selected field.
+Use Up or Down to choose an entry, and press Enter. For commands with arguments, a prompt over the
+list shows the schema and accepts a JSON object. F1 opens Help for the selected field.
 Page Down recalls a previously accepted filter or the JSON for the selected
 command. Enter recalls a value from history. A separate Enter opens the
 argument form or runs the command. Escape closes the topmost panel and returns
@@ -3903,7 +3904,8 @@ without a checked range sort last by offset. Enter follows the payload.
 `*` marks exactly the payload as a block and keeps the list open. Tab adds a
 column with the address of each payload, relative to the image base, and Tab
 again removes it.
-R follows the resource data entry. F9 Store opens a filename prompt seeded
+R follows the resource data entry. F5 Info shows its place, the place of the
+payload, and the notes of the image. F9 Store opens a filename prompt seeded
 from the resource type and name. An existing output requires confirmation.
 The result contains exactly the selected payload bytes. Store preserves the
 source document, cursor, and navigation history and returns to the list.
@@ -4207,14 +4209,15 @@ records below their owners, subject to the output limit. In T, CodeView
 targets are the in-file debug payloads. The external PDB path is shown as
 metadata.
 
-T opens [format structure records](format-records.md). Each row shows its kind,
-interpreted/unsupported status, exact metadata span and optional checked target.
+T opens [format structure records](format-records.md). Each row shows its number,
+status, kind and name. F2 Info shows the exact metadata span, the checked target and
+the details of the selected record.
 Enter follows the target and R follows the source record. A missing target
 displays the row's diagnostic and leaves the cursor in place. Mach-O
 `LC_DYSYMTAB` rows distinguish each checked raw table from its offset and
 count fields.
-Up/Down, Page Up/Page Down and Home/End select every bounded record. Left/Right
-scroll detail text. `--structures --structure-page N` provides the complete
+Up/Down, Page Up/Page Down and Home/End select every bounded record.
+`--structures --structure-page N` provides the complete
 headless equivalent in zero-based pages of 64 records, including all notes.
 `--structure-page` is invalid without `--structures`.
 
@@ -5122,7 +5125,8 @@ and numeric operands. `ColorCodeName` sets the attribute of split x86
 immediates beginning with A–F. Each accepts a byte, such as `0x1E`.
 [Later INI mode](settings.md#later-ini-settings) also accepts
 `ColorCodeComment` for Decode comments, including comments on instructions
-without operands. The default palette and 8.63 import remain unchanged.
+without operands. The defaults are `0x1A`, green, for memory and `0x1D`, magenta, for
+numbers, as in the `hiew8.ini` of HIEW 8.63.
 
 #### NE ordinal names
 
@@ -5715,7 +5719,7 @@ a header. The results then open on the view, which widens the dialog to fit
 warning or an error, in colors that the editor chooses. A row tied to a range shows its file offset; Enter goes
 there and records a return position, and Enter on a row without one says so.
 A row can also carry a command, such as marking its range as a block or
-decoding it. The last line of the dialog names the command of the selected
+decoding it. The lower border of the list names the command of the selected
 row in the editor's own words. Enter closes the dialog and then runs the
 command once on that range; Escape leaves without running it. If the document
 changed after the run, or the command is unavailable in the current view, the
@@ -5843,8 +5847,9 @@ Advanced commands fallback.
 ABI 2 adds invocation and context imports plus bounded replacement updates for
 a host-rendered resident view. `byte-map`, `entropy-map`, and `same-bytes` open
 resident map or list views through their namespaced commands. At 80 columns the
-native editor and view are focusable pages; at 96 columns or wider they are
-shown side by side. Tab focuses the view from the editor. Escape returns focus
+view is a window over the native editor while it has the keys; at 96 columns or
+wider they are shown side by side. Tab focuses the view from the editor, and F1 in
+the view shows its keys and the text of the plugin. Escape returns focus
 to the editor; another plain Escape closes the unfocused view, even when it
 first has to cancel a subscribed redraw. Ctrl+C cancels the redraw without
 closing the view. In the browser **← Editor** returns focus, the title-bar

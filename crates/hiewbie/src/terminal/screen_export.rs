@@ -9,7 +9,7 @@ use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::{Position, Rect};
 use ratatui::text::Span;
-use ratatui::widgets::Paragraph;
+use ratatui::widgets::{Clear, Paragraph};
 
 use super::field::{Field, History, HistoryMenu, check_paste};
 use super::modal_keys::{self, Bar, Binding};
@@ -566,6 +566,8 @@ fn render_choice(frame: &mut Frame<'_>, area: Rect, cells: &Buffer, choice: &Are
         } else {
             " Arrows move; * or a mouse press sets a corner; Enter takes the part"
         };
+        // The captured row under the text would show behind it.
+        frame.render_widget(Clear, row(area, y));
         frame.render_widget(Paragraph::new(keys).style(PANEL), row(area, y));
     }
 }

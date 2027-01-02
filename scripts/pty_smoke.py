@@ -5097,7 +5097,8 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         on_screen(session, "00000080     4  PE signature", "The findings did not replace the view")
         session.send(b"\t" + END, "Return to the view and select the last field")
         on_screen(session, "00000096 Characteristics", "The last field row was not shown")
-        session.send(b"\r", "Go to the field bytes", expect_output=b"00000096")
+        session.send(b"\r", "Go to the field bytes")
+        on_screen(session, "00000096\u2502", "Enter did not go to the field")
         # A row's command runs on its range after the view closes.
         session.send(b"\x1b[1;5H", "Return to the DOS header")
         session.send(extension_command_keys("mz-header.inspect"),
@@ -5173,7 +5174,8 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         on_screen(session, "-400 of 400 entries", "The next page did not appear")
         session.send(END, "Select the last entry")
         on_screen(session, "entry-399.txt", "The last entry was not shown")
-        session.send(b"\r", "Go to its local header", expect_output=f"{last:08X}".encode())
+        session.send(b"\r", "Go to its local header")
+        on_screen(session, f"{last:08X}\u2502", "Enter did not go to the local header")
         session.expect_file(archive_bytes, mtime_ns=mtime_ns)
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()
@@ -7249,7 +7251,7 @@ def patch_round_trip(binary: Path, directory: Path) -> None:
     patch = directory / "changes.hbp"
     with PtySession(binary, edited, "export a patch", editor_options=("--mode=hex",)) as session:
         press(session, F3 + b"AABB", "Change two bytes", "AA BB 02 03")
-        session.send(CTRL_U, "Open the list", expect_output=b"Pending patches")
+        session.send(CTRL_U, "Open the list", expect_output=b"Was at")
         session.send(F2, "Open the export prompt", expect_output=b"Export patch")
         session.send(b"changes.hbp\r", "Export the change", commit_path=patch)
         session.wait_for_screen("Patch exported", "the export did not finish")
@@ -7291,9 +7293,9 @@ def patch_groups(binary: Path, directory: Path) -> None:
 
     def groups(session: PtySession, shown: str) -> None:
         session.send(CTRL_U, "Open the pending changes")
-        session.wait_for_screen("Pending patches", "the changes did not open")
+        session.wait_for_screen("Was at   Now at", "the changes did not open")
         session.send(F5, "Open the groups")
-        session.wait_for_screen("Patch groups", "the groups did not open")
+        session.wait_for_screen("First at", "the groups did not open")
         session.wait_for_screen(shown, "the window does not show the groups")
 
     def export(session: PtySession, name: str, expected: bytes) -> None:
@@ -7309,7 +7311,7 @@ def patch_groups(binary: Path, directory: Path) -> None:
     with PtySession(binary, path, "name two patch groups", editor_options=options) as session:
         press(session, F3 + b"AABB", "Change two bytes", "AA BB 02 03")
         groups(session, "No groups.")
-        session.send(F2, "Ask for a name", expect_output=b"Name:")
+        session.send(F2, "Ask for a name", expect_output=b"Name of the group")
         session.send(b"Skip the check\r", "Name the first group", commit_path=stored)
         session.wait_for_screen("[x] Skip the check", "the first group is missing")
         session.send(ESC, "Return to the pending changes")
@@ -7317,10 +7319,10 @@ def patch_groups(binary: Path, directory: Path) -> None:
         session.send(DOWN * 16, "Go sixteen rows down")
         press(session, b"CCDD", "Change two more bytes", "00 01 CC DD")
         groups(session, "[x] Skip the check")
-        session.send(F2, "Ask for a name", expect_output=b"Name:")
+        session.send(F2, "Ask for a name", expect_output=b"Name of the group")
         session.send(b"Second\r", "Name the second group", commit_path=stored)
         session.wait_for_screen("[x] Second", "the second group is missing")
-        session.send(F4, "Ask for a note", expect_output=b"Note:")
+        session.send(F4, "Ask for a note", expect_output=b" Note ")
         session.send(b"For the old format\r", "Describe the second group", commit_path=stored)
         session.send(ESC, "Return to the pending changes")
         export(session, "both.hbp", bytes(both))
@@ -7369,7 +7371,7 @@ def patch_groups(binary: Path, directory: Path) -> None:
     damaged = kept[: len(kept) // 2]
     stored.write_bytes(damaged)
     with PtySession(binary, path, "a damaged groups file", editor_options=options) as session:
-        session.send(CTRL_U, "Open the pending changes", expect_output=b"Pending patches")
+        session.send(CTRL_U, "Open the pending changes", expect_output=b"Was at")
         session.send(F5, "Open the groups")
         session.wait_for_screen("The groups file cannot be used", "the editor used a damaged file")
         session.send(F10, "Exit", expect_exit=True)
@@ -8917,7 +8919,7 @@ def kitty_modal_modifiers(binary: Path, directory: Path) -> None:
         check("Search Files", KITTY_ESC * 2 + F7 + F10 + b"abc" + LEFT,
               "Query: abc", caret=True)
         check("Names", KITTY_ESC + b"\x1b[24~", "╔═+;═══")
-        check("patch review", KITTY_ESC + F3 + b"44A" + CTRL_U, "Pending patches")
+        check("patch review", KITTY_ESC + F3 + b"44A" + CTRL_U, "Was at   Now at")
         session.send(KITTY_ESC, "Return to the pending high nibble")
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
         session.send(F9, "Save once from the document", commit_path=path)
@@ -10276,7 +10278,7 @@ def patch_review_export(binary: Path, directory: Path, *, record: bool) -> list[
     review = b"\x15"  # Ctrl+U; Ctrl+J aliases Enter in legacy terminals.
     with PtySession(binary, path, "patch review and independent reconstruction", record=record) as session:
         session.send(F4 + F2 + RIGHT * 2 + F3 + b"58A", "Stage X at byte two and leave a pending A nibble")
-        session.send(review, "Ctrl+U reviews pending changes", expect_output=b"Pending patches")
+        session.send(review, "Ctrl+U reviews pending changes", expect_output=b"Was at")
         session.send(b"\x1bOP", "Open patch Help", expect_output=b"[Patches]")
         session.send(b" ", "Open patch export from Help", expect_output=b"precondition;")
         session.send(b"cancel.hbp", "Enter a disposable destination")
@@ -10307,10 +10309,10 @@ def patch_review_export(binary: Path, directory: Path, *, record: bool) -> list[
         session.send(b"5", "Complete the preserved A5 byte")
         session.send(b"\x1a", "Undo the A5 edit, keeping the earlier X edit")
         session.send(LEFT * 2 + b"\x02595A" + RIGHT + b"\x1b[3~", "Insert YZ before D and delete the original E")
-        session.send(review, "Review insertion, deletion and the original overwrite", expect_output=b"Pending patches")
+        session.send(review, "Review insertion, deletion and the original overwrite", expect_output=b"Was at")
         session.send(DOWN, "Inspect the next range")
         session.send(b"\r", "Go to the reviewed range")
-        session.send(review, "Return to the same review and prior viewport", expect_output=b"Pending patches")
+        session.send(review, "Return to the same review and prior viewport", expect_output=b"Was at")
         session.resize(36, 10)
         session.resize(WIDTH, HEIGHT)
         session.send(F2 + b"structural.hbp\r", "Export the structural transaction", commit_path=structural)
@@ -10687,7 +10689,8 @@ def wide_hex_rows(binary: Path, directory: Path) -> None:
                     session.send(command, "Open the encoding commands above the filtered catalog")
                     for cols in (335, 80, 160):
                         session.resize(cols, HEIGHT)
-                        popup = session.wait_for_screen("[Encoding]", "missing nested encoding Help", width=cols)
+                        # The last command: the frame may arrive in parts.
+                        popup = session.wait_for_screen("- Detect", "missing nested encoding Help", width=cols)
                         border = next(line for line in popup.lines() if "[Encoding]" in line)
                         width = min(cols, 100) - 12 if stride == 32 else cols - 12
                         x = (cols - width) // 2
@@ -12305,8 +12308,10 @@ def structures_edit_save(binary: Path, directory: Path, *, record: bool) -> list
         session.save_hex_patch(b"54", "Rename first section byte without changing TE translation fields", path)
         expected[40] = 0x54
         session.expect_file(bytes(expected))
-        session.send(F8 + b"t", "Open TE structure records", expect_output=b"28+28")
-        session.send(END, "Select the final, unsupported relocation", expect_output=b"type 15")
+        session.send(F8 + b"t", "Open TE structure records", expect_output=b"Num Status")
+        session.send(F2, "Show the place of the first record", expect_output=b"FO 28+28")
+        session.send(ESC, "Return to the records")
+        session.send(END, "Select the final, unsupported relocation", expect_output=b"unsupported")
         screen = TerminalScreen(WIDTH, HEIGHT)
         screen.feed(session.output)
         selected = screen.lines()
@@ -12640,7 +12645,9 @@ def cancellable_elf_metadata(binary: Path, directory: Path, *, record: bool) -> 
         )
         session.send(ESC, "Close the recovered Symbols page")
         session.send(F8 + b"t" + b"\x1b[F" + UP, "Select the relocation above its symbol record")
-        session.expect_current_frame(b"Logical target L +8+4", "the relocation target was not selected")
+        session.send(F2, "Show the logical target of the relocation", expect_output=b"L +8+4")
+        session.send(ESC, "Return to the relocation")
+        records = session.wait_for_screen("'D' = logical bytes", "the records did not return").lines()
         session.send(b"d", "Open the decoded relocation target", expect_output=b"ELF logical section")
         # The decoded bytes can be drawn after the pane title and a quiet window.
         screen = session.wait_for_screen(
@@ -12659,7 +12666,9 @@ def cancellable_elf_metadata(binary: Path, directory: Path, *, record: bool) -> 
         if screen.lines() != pane:
             session.fail("modified navigation or Help moved the logical viewport")
         session.send(ESC, "Return to the original relocation row")
-        session.expect_current_frame(b"Logical target L +8+4", "return did not restore the selected relocation")
+        returned = session.wait_for_screen("'D' = logical bytes", "return did not restore the records")
+        if returned.lines() != records:
+            session.fail("return did not restore the selected relocation")
         session.send(ESC, "Return from structures to the ELF header")
         session.send(ESC, "Close the ELF header")
         session.send(F10, "Exit the unchanged compressed ELF", expect_exit=True)

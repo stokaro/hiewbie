@@ -4775,6 +4775,12 @@
     },
     {
      "keys": [
+      "F2"
+     ],
+     "label": "Info"
+    },
+    {
+     "keys": [
       "F4"
      ],
      "label": "Fields"
@@ -4994,6 +5000,12 @@
       "F4"
      ],
      "label": "bySize"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Info"
     },
     {
      "keys": [
@@ -6979,6 +6991,12 @@
     },
     {
      "keys": [
+      "F2"
+     ],
+     "label": "Info"
+    },
+    {
+     "keys": [
       "F3"
      ],
      "label": "Edit"
@@ -7307,6 +7325,12 @@
       "Ctrl+G"
      ],
      "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Info"
     },
     {
      "keys": [
