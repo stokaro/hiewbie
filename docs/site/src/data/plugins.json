@@ -745,6 +745,23 @@
    ]
   },
   {
+   "id": "detect-it-easy",
+   "name": "Detect It Easy",
+   "start": "command",
+   "summary": [
+    {
+     "text": "Show the file type, compiler, packer and protector that an installed "
+    },
+    {
+     "text": "Detect It Easy",
+     "href": "https://github.com/horsicq/Detect-It-Easy"
+    },
+    {
+     "text": " finds in the open file."
+    }
+   ]
+  },
+  {
    "id": "ebc",
    "name": "EFI Byte Code",
    "start": "file",

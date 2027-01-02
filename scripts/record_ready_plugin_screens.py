@@ -143,7 +143,7 @@ def capture(demo: Demo, manifest: dict[str, list[str]]) -> str:
                   env={"PATH": f"{programs}{os.pathsep}{os.environ['PATH']}"})
         demo.command("extension.detect-it-easy.scan", "Choose the scan", visible="Scan:")
         demo.press(RIGHT + b"\r", "Allow the program", visible="wants to run a program")
-        demo.press(b"y", caption, visible="Binary in Overlay")
+        demo.press(b"y", caption, visible="3 findings, 1 of them guesses")
         demo.finish(escapes=2)
         return caption
     if plugin in {"python", "python-edit"}:
