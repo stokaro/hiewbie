@@ -7,7 +7,8 @@ use std::path::{Path, PathBuf};
 
 use hiewbie::file::{FileSource, SaveError};
 use hiewbie_core::compare::{
-    Alignment, Anchor, Difference, DifferenceProgress, DifferenceScan, PartKind,
+    AlignProgress, Alignment, Anchor, AnchorSearch, Difference, DifferenceProgress, DifferenceScan,
+    PartKind,
 };
 use hiewbie_core::patch::hex;
 use hiewbie_core::{ByteSource, Document, FileOffset, MAX_READ_BYTES, parse_goto};
@@ -28,6 +29,8 @@ pub(super) struct Request {
     left: PathBuf,
     right: PathBuf,
     anchors: Vec<(u64, u64)>,
+    /// Look for inserted and removed bytes too.
+    align: bool,
     json: bool,
 }
 
@@ -238,7 +241,7 @@ impl Request {
     pub(super) fn parse(args: impl Iterator<Item = OsString>) -> Result<Self, String> {
         let mut args = args;
         let mut paths = Vec::new();
-        let (mut anchors, mut json, mut options) = (Vec::new(), false, true);
+        let (mut anchors, mut json, mut align, mut options) = (Vec::new(), false, false, true);
         while let Some(argument) = args.next() {
             let text = argument.to_string_lossy();
             if !options || !text.starts_with('-') {
@@ -248,6 +251,7 @@ impl Request {
             match &*text {
                 "--" => options = false,
                 "--json" => json = true,
+                "--align" => align = true,
                 "--anchor" => {
                     let value = args.next().ok_or("--anchor requires LEFT:RIGHT")?;
                     anchors.push(anchor(&value.to_string_lossy())?);
@@ -261,6 +265,7 @@ impl Request {
             left,
             right,
             anchors,
+            align,
             json,
         })
     }
@@ -283,6 +288,14 @@ impl Request {
                     "--anchor {left:X}:{right:X} crosses another anchor"
                 ));
             }
+        }
+        if self.align {
+            let mut search = AnchorSearch::new(&alignment);
+            while let AlignProgress::Pending { .. } = search
+                .step(&mut left, &mut right, MAX_READ_BYTES)
+                .map_err(|error| format!("--align: {error}"))?
+            {}
+            alignment = search.into_alignment();
         }
         let report = Report::new(
             (&self.left, &mut left),

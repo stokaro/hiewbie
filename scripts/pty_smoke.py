@@ -3468,9 +3468,10 @@ def compare_files(binary: Path, directory: Path) -> None:
     directory.mkdir(parents=True)
     left = directory / "old.bin"
     right = directory / "new.bin"
-    before = bytes(range(256)) * 16
+    # No block comes twice, so the search for the insertion has one answer.
+    before = b"".join(hashlib.sha256(bytes([number])).digest() for number in range(128))
     after = bytearray(before)
-    after[0x10] = 0xAA
+    after[0x10] ^= 0xFF
     after[0x200:0x200] = b"\x90" * 0x20
     left.write_bytes(before)
     right.write_bytes(after)
@@ -3510,6 +3511,10 @@ def compare_files(binary: Path, directory: Path) -> None:
         session.wait_for_screen("00000220 of 00001021  1 anchor", "the place was lost")
         session.send(F7, "Find the new byte")
         session.wait_for_screen("1 byte only below", "the new byte was not found")
+        session.send(F8, "Forget the anchor")
+        session.wait_for_screen("00001021  by offset", "the anchor is still there")
+        session.send(F10, "Find the insertion")
+        session.wait_for_screen("1 new anchor: 33 bytes inserted, 0 removed, 1 changed", "the insertion was not found")
         if right.read_bytes() != bytes(after) + b"\x77":
             session.fail("the comparison changed the new file")
         session.send(ESC, "Return to the editor")

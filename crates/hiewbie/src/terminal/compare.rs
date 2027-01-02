@@ -8,7 +8,8 @@ use std::time::{Duration, Instant};
 use hiewbie::file::{FileSource, SaveError};
 use hiewbie_core::codepage::pc_glyph;
 use hiewbie_core::compare::{
-    Alignment, Anchor, Difference, DifferenceProgress, DifferenceScan, PartKind, Side,
+    AlignProgress, Aligned, Alignment, Anchor, AnchorSearch, Difference, DifferenceProgress,
+    DifferenceScan, PartKind, Side,
 };
 use hiewbie_core::{ByteSource, Command, Document, FileOffset, MAX_READ_BYTES, parse_goto};
 use ratatui::Frame;
@@ -47,6 +48,7 @@ pub(super) enum Action {
     Next,
     Forget,
     Refresh,
+    Align,
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]
@@ -63,6 +65,19 @@ struct Search {
     from: u64,
 }
 
+/// The work of F10: find the anchors, and then count the differences that they
+/// leave. The comparison keeps its anchors until both are done.
+enum Align {
+    Anchors(Box<AnchorSearch>),
+    Count {
+        found: Aligned,
+        alignment: Alignment,
+        scan: DifferenceScan,
+        /// Bytes that were changed, removed and inserted.
+        bytes: [u64; 3],
+    },
+}
+
 pub(super) struct Panel {
     pub(super) path: PathBuf,
     right: Document<FileSource>,
@@ -76,6 +91,7 @@ pub(super) struct Panel {
     line: u64,
     lines: u64,
     search: Option<Search>,
+    align: Option<Align>,
     /// The difference at the cursor, until the cursor moves.
     shown: Option<Difference>,
     prompt: Option<(Asking, TextField)>,
@@ -118,6 +134,7 @@ impl Panel {
             line: 0,
             lines: 1,
             search: None,
+            align: None,
             shown: None,
             prompt: None,
             message: None,
@@ -129,7 +146,7 @@ impl Panel {
     }
 
     fn functions(&self) -> Vec<Binding<Action>> {
-        if self.help.is_some() || self.search.is_some() {
+        if self.help.is_some() || self.searching() {
             return Vec::new();
         }
         let help = Binding::help_key(Action::Help);
@@ -154,6 +171,8 @@ impl Panel {
                 .disabled_if(self.alignment.anchors().is_empty(), "There are no anchors"),
             Binding::new(9, "Reread", Action::Refresh)
                 .documented("Read both files again and keep the place and the anchors"),
+            Binding::new(10, "Align", Action::Align)
+                .documented("Find inserted and removed bytes, and set anchors behind them"),
         ]
     }
 
@@ -272,8 +291,23 @@ impl Panel {
 
     /// Whether the search needs time.
     pub(super) const fn searching(&self) -> bool {
-        self.search.is_some()
+        self.search.is_some() || self.align.is_some()
     }
+}
+
+/// What F10 did, in one row.
+fn aligned_text(found: Aligned, [changed, removed, inserted]: [u64; 3]) -> String {
+    let anchors = match found.anchors {
+        0 => "No new anchor".to_owned(),
+        1 => "1 new anchor".to_owned(),
+        count => format!("{count} new anchors"),
+    };
+    let places = match found.unclear {
+        0 => String::new(),
+        1 => ", 1 place not clear".to_owned(),
+        count => format!(", {count} places not clear"),
+    };
+    format!("{anchors}: {inserted} bytes inserted, {removed} removed, {changed} changed{places}")
 }
 
 impl<S: ByteSource> Ui<S> {
@@ -354,6 +388,9 @@ impl<S: ByteSource> Ui<S> {
         let Some(Dialog::Compare(panel)) = &mut self.dialog else {
             return false;
         };
+        if panel.align.is_some() {
+            return self.step_align();
+        }
         let Some(mut search) = panel.search.take() else {
             return false;
         };
@@ -406,15 +443,92 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
+    /// Find anchors for a short time. Returns whether to draw again.
+    fn step_align(&mut self) -> bool {
+        let Some(Dialog::Compare(panel)) = &mut self.dialog else {
+            return false;
+        };
+        let Some(mut align) = panel.align.take() else {
+            return false;
+        };
+        let started = Instant::now();
+        let left = self.editor.document_mut();
+        while started.elapsed() < SLICE {
+            let step =
+                match &mut align {
+                    Align::Anchors(search) => search
+                        .step(left, &mut panel.right, MAX_READ_BYTES)
+                        .map(|progress| match progress {
+                            AlignProgress::Pending { done, total } => {
+                                let percent = u128::from(done) * 100 / u128::from(total.max(1));
+                                panel.message =
+                                    Some(format!("Looking for insertions: {percent}%; Esc stops"));
+                                None
+                            }
+                            AlignProgress::Finished(found) => Some(found),
+                        }),
+                    Align::Count {
+                        found,
+                        alignment,
+                        scan,
+                        bytes,
+                    } => match scan.step(left, &mut panel.right, MAX_READ_BYTES) {
+                        Ok(DifferenceProgress::Found(difference)) => {
+                            bytes[match difference.kind {
+                                PartKind::Paired => 0,
+                                PartKind::LeftOnly => 1,
+                                PartKind::RightOnly => 2,
+                            }] += difference.length;
+                            Ok(None)
+                        }
+                        Ok(DifferenceProgress::Pending(at)) => {
+                            panel.message = Some(format!("Comparing at {at:08X}; Esc stops"));
+                            Ok(None)
+                        }
+                        Ok(DifferenceProgress::Finished) => {
+                            panel.message = Some(aligned_text(*found, *bytes));
+                            panel.alignment = alignment.clone();
+                            let place = panel.at(panel.active);
+                            panel.go(place);
+                            return true;
+                        }
+                        Err(error) => Err(error),
+                    },
+                };
+            match step {
+                Ok(None) => {}
+                Ok(Some(found)) => {
+                    let Align::Anchors(search) = align else {
+                        return true;
+                    };
+                    let alignment = search.into_alignment();
+                    align = Align::Count {
+                        found,
+                        scan: DifferenceScan::all(&alignment),
+                        alignment,
+                        bytes: [0; 3],
+                    };
+                }
+                Err(error) => {
+                    panel.unread = Some(unread(&error));
+                    return true;
+                }
+            }
+        }
+        panel.align = Some(align);
+        true
+    }
+
     pub(super) fn compare_key(&mut self, mut panel: Box<Panel>, key: KeyEvent) -> UiAction {
         let Some(key) = Help::route_key(&mut panel.help, key) else {
             self.dialog = Some(Dialog::Compare(panel));
             return UiAction::Continue;
         };
         let escape = key.code == KeyCode::Esc || is_control_char(key, 'c');
-        if panel.search.is_some() {
+        if panel.searching() {
             if escape {
                 panel.search = None;
+                panel.align = None;
                 panel.message = Some("The search was stopped".into());
             }
             self.dialog = Some(Dialog::Compare(panel));
@@ -532,6 +646,12 @@ impl<S: ByteSource> Ui<S> {
                 let place = panel.at(panel.active);
                 panel.go(place);
                 panel.message = Some("Both files begin together again".into());
+            }
+            Action::Align => {
+                panel.align = Some(Align::Anchors(Box::new(AnchorSearch::new(
+                    &panel.alignment,
+                ))));
+                panel.message = None;
             }
             Action::Previous => panel.find(true),
             Action::Next => panel.find(false),

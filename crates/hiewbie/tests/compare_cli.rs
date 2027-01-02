@@ -119,6 +119,31 @@ fn a_report_has_both_offsets_and_gives_the_other_file() {
 }
 
 #[test]
+fn align_finds_the_inserted_and_removed_bytes() {
+    let left: Vec<u8> = (0..4096u32)
+        .flat_map(|number| number.wrapping_mul(0x9E37_79B9).to_le_bytes())
+        .collect();
+    let mut right = left.clone();
+    right.drain(0x2000..0x2030);
+    right.splice(0x400..0x400, [0xEE; 32]);
+    let files: &[(&str, &[u8])] = &[("old", &left), ("new", &right)];
+    assert_eq!(
+        text(&run(files, &["--align", "old", "new"]))
+            .lines()
+            .last()
+            .unwrap(),
+        "2 differences: 0 bytes changed, 48 only left, 32 only right"
+    );
+    let report: Value =
+        serde_json::from_str(&text(&run(files, &["old", "--align", "--json", "new"]))).unwrap();
+    assert_eq!(
+        report["anchors"],
+        serde_json::json!([[0x400, 0x420], [0x2030, 0x2020]])
+    );
+    assert_eq!(rebuilt(&left, &report), right);
+}
+
+#[test]
 fn the_text_names_each_difference() {
     let files: &[(&str, &[u8])] = &[("a", b"0123456789"), ("b", b"0X23456789+")];
     assert_eq!(

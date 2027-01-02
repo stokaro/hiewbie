@@ -322,3 +322,45 @@ fn every_size_shows_both_cursors() {
     key(&mut app, KeyCode::Enter);
     assert!(matches!(app.dialog, Some(Dialog::FileName(_))));
 }
+
+#[test]
+fn f10_finds_an_insertion_and_keeps_the_anchors_of_the_user() {
+    // No block of sixteen bytes comes twice.
+    let left: Vec<u8> = (0..1024u32)
+        .flat_map(|number| number.wrapping_mul(0x9E37_79B9).to_le_bytes())
+        .collect();
+    let mut right = left.clone();
+    right.splice(0x200..0x200, [0xEE; 32]);
+    right[0x900] ^= 0xFF;
+    let mut pair = compared(&left, &right);
+    let app = &mut pair.app;
+    // By offset nearly everything behind the insertion differs.
+    assert!(screen(app, 80, 25).contains(" by offset"));
+    assert_eq!(find(app, 7), (0x200, 0x200));
+    key(app, KeyCode::F(10));
+    settle(app);
+    let shown = screen(app, 80, 25);
+    assert!(
+        shown.contains("1 new anchor: 32 bytes inserted, 0 removed, 1 changed"),
+        "{shown}"
+    );
+    assert!(shown.contains("  1 anchor"), "{shown}");
+    assert_eq!(offsets(app), (0x200, 0x220));
+    assert_eq!(find(app, 7), (0x8E0, 0x900));
+
+    // Again: nothing new. The anchor of the user stays.
+    key(app, KeyCode::F(10));
+    settle(app);
+    let shown = screen(app, 80, 25);
+    assert!(
+        shown.contains("No new anchor: 32 bytes inserted"),
+        "{shown}"
+    );
+
+    // Esc stops the work, and the comparison is the one of before.
+    key(app, KeyCode::F(8));
+    key(app, KeyCode::F(10));
+    key(app, KeyCode::Esc);
+    assert!(screen(app, 80, 25).contains("The search was stopped"));
+    assert!(screen(app, 80, 25).contains(" by offset"));
+}

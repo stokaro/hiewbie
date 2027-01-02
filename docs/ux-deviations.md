@@ -6171,8 +6171,21 @@ another one, one above the other, as vbindiff does:
 
 Red is used here for bytes that differ, and not for a warning. Alt+D has no function in HIEW. Without an anchor
 the lower title says `by offset` and the message `3584 bytes differ at equal offsets`, because a few inserted bytes
-give every later byte another partner. [#1813](https://github.com/stokaro/hiewbie/issues/1813) looks for such places by
-itself. Tests: [`compare_tests.rs`](../crates/hiewbie/src/terminal/compare_tests.rs).
+give every later byte another partner. Tests: [`compare_tests.rs`](../crates/hiewbie/src/terminal/compare_tests.rs).
+
+### FILE-05
+
+**Pending**, for [#1813](https://github.com/stokaro/hiewbie/issues/1813). HIEW 8.63 compares no files. In the
+comparison of hiewbie F10 `Align` finds inserted and removed bytes and sets the anchors that F4 sets by hand:
+
+```text
+ 1 new anchor: 32 bytes inserted, 0 removed, 1 changed
+ 1Help   2Export 3Unlink 4Anchor 5Goto   6PrevDf 7NextDf 8Forget 9Reread10Align
+```
+
+The comparison does not do it at its start, because a large file takes time. Tests:
+[`align/tests.rs`](../crates/hiewbie-core/src/compare/align/tests.rs),
+[`f10_finds_an_insertion_and_keeps_the_anchors_of_the_user`](../crates/hiewbie/src/terminal/compare_tests.rs).
 
 ### FILE-03
 
