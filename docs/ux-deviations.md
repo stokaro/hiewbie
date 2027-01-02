@@ -4079,7 +4079,7 @@ Hiewbie differs in three places:
 Tests: [`a_letter_runs_the_module_as_enter_on_its_row_does`](../crates/hiewbie/src/terminal/hem_tests.rs),
 [`a_letter_runs_an_installed_plugin`](../crates/hiewbie/src/terminal/extensions_tests.rs).
 
-**In Help**, Extensions: `hemkeys.ini` in the folder of a plugin gives it a letter after F11. HIEW does so for HEM
+**In Help**, Extensions: hemkeys.ini in the folder of a plugin gives it a letter after F11. HIEW does so for HEM
 modules only. *Why:* One key runs the plugin that you use most.
 
 ### F11-14
@@ -4105,7 +4105,7 @@ A view with parsed fields opens at the smallest field with the byte at the curso
 views open at their first row, as before. Tests:
 [`parser_fields_tests.rs`](../crates/hiewbie/src/terminal/parser_fields_tests.rs).
 
-**In Help**, Extensions: The plugin ksy shows the fields of a `.ksy` description beside the editor. HIEW has no reader for
+**In Help**, Extensions: The plugin ksy shows the fields of a .ksy description beside the editor. HIEW has no reader for
 such files. *Why:* A format needs a description and no new program.
 
 ### F11-15
