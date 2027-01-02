@@ -934,7 +934,7 @@ fn a_map_names_a_decoder_of_the_editor_and_its_version_of_arm() {
         // Without the map the file says nothing about the version.
         (Command::SetAddressMap(MapChoice::Off), (thumb, None)),
     ] {
-        editor.dispatch(command.clone()).unwrap();
+        editor.dispatch(command).unwrap();
         editor.refresh_analysis();
         assert_eq!(state(&editor), expected, "{command:?}");
     }
