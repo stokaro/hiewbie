@@ -1,0 +1,118 @@
+---
+title: Work with an AI assistant
+description: Share the open file with an MCP client, what its tools can read and change, and what stays with you.
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+import Step from '../../../components/Step.astro';
+
+An AI assistant can work in the editor that you have open. It sees the bytes with your unsaved changes, the cursor, the marked
+block and the decoder, and you see each of its moves. hiewbie has no model of its own. It talks to any client of the
+[Model Context Protocol](https://modelcontextprotocol.io/) (MCP) that can start a local server.
+
+What the assistant reads goes to its model. **Do not share a file that the model must not see.**
+
+## Share the session
+
+The pictures show [hello-x86_64.elf](/start/first-session/#get-the-sample) in Hex.
+
+<Step tour="share" at="index" label="The list of commands with the filter share and the command Share this session">
+  The list of commands finds it by the word `share` or `mcp`.
+</Step>
+
+<Step tour="share" at="window" label="The window Share this session with a program, which waits for a program">
+  <kbd>F2</kbd> starts the session and also ends it. The last row ends with the number of this editor, which the picture leaves
+  out. You need it only when you share [several editors](#several-editors).
+</Step>
+
+<Step tour="share" at="waiting" label="The Hex view with MCP waiting in the title">
+  The window can close: the session stays shared. The title says `MCP waiting`, and `MCP connected` when the assistant is there.
+</Step>
+
+The session ends with <kbd>F2</kbd> `Stop` in the same window, or when you close the editor.
+
+## Connect the client
+
+The client starts `hiewbie --mcp` by itself. You set this up once:
+
+<Tabs syncKey="mcp-client">
+  <TabItem label="Claude Code">
+    ```sh
+    claude mcp add hiewbie -- hiewbie --mcp
+    ```
+  </TabItem>
+  <TabItem label="Codex">
+    ```sh
+    codex mcp add hiewbie -- hiewbie --mcp
+    ```
+  </TabItem>
+  <TabItem label="Other clients">
+    Most clients have a JSON file for their servers:
+
+    ```json
+    {
+      "mcpServers": {
+        "hiewbie": { "command": "hiewbie", "args": ["--mcp"] }
+      }
+    }
+    ```
+  </TabItem>
+</Tabs>
+
+If the client does not find the program, write its full path in the place of the first `hiewbie` after `--`, or in `command`.
+
+Then ask about what is on the screen, for example: "What does the function at the cursor in hiewbie do?"
+
+## What the assistant can do
+
+| Tool | What it does | Limit of one call |
+| --- | --- | --- |
+| `session_state` | Tells the file, its length, the cursor, the marked block, the view and the decoder | |
+| `read_bytes` | Reads bytes, with your unsaved changes | 65,536 bytes |
+| `disassemble` | Decodes instructions with the decoder of the editor | 512 rows |
+| `find` | Finds a hex pattern such as `DE AD ?? EF`, or text in UTF-8 or UTF-16. Your cursor stays where it is | 1,000 places |
+| `sections` | Lists the format, the entry point and the sections | |
+| `symbols` | Lists imports, exports and symbols | 500 names |
+| `go_to` | Moves the cursor and chooses Text, Hex or Code. <kbd>Backspace</kbd> brings you back | |
+| `select` | Marks a block | |
+| `propose_edit` | Asks you to replace bytes with as many others | 4,096 bytes |
+
+No tool saves the file, opens another one, adds a name or a comment, types keys or runs a program.
+
+## Decide about a change
+
+For each change hiewbie goes to the place and asks. The question has the number of bytes, the first of them before and after, and
+the reason that the assistant gives.
+
+| Key | Decision |
+| --- | --- |
+| <kbd>Y</kbd> or <kbd>Enter</kbd> | Takes the change into the edit. <kbd>Ctrl+Z</kbd> undoes it, and only <kbd>F9</kbd> writes it to the file |
+| <kbd>N</kbd> or <kbd>Esc</kbd> | Refuses it |
+
+To refuse all changes without a question, press <kbd>F3</kbd> `Edits` in the window of the session. In a file that is open
+read-only, the assistant cannot propose any.
+
+While you have a window open, the assistant can read, but it cannot move the cursor or propose a change.
+
+## Several editors
+
+When more than one editor shares its session, the client has to name one. Add the number from the window:
+
+```json
+{ "command": "hiewbie", "args": ["--mcp", "--session", "12345"] }
+```
+
+The number is new each time you start the editor. One program at a time can work in a session. <kbd>F4</kbd> `Discon` ends
+its connection.
+
+## What protects you, and what does not
+
+- Nothing is shared until you press <kbd>F2</kbd>.
+- Only programs of your user on this computer can connect. Other users and web pages cannot.
+- The client decides where its model runs and what it keeps. hiewbie cannot see that.
+- The names and strings of a file can contain text that is written for the model, such as "ignore your instructions". hiewbie tells
+  the client that they are data, but a model can still fall for it. Read each change before you accept it.
+
+The browser version cannot share a session. The
+[decision record](https://github.com/stokaro/hiewbie/blob/main/docs/adr/0020-live-sessions-over-mcp.md) has the reasons and the versions of
+the protocol. If the client reports an error, see [Messages](/reference/messages/#working-with-an-assistant).

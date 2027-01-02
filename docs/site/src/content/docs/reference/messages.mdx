@@ -48,6 +48,19 @@ name, a number or a reason.
 | `Extension shortcut conflict; use the F1 command index` | Two plugins want the same key | <kbd>F1</kbd> lists both commands |
 | `The selected entry is not loaded` | The file is in the list, but it does not run yet | [Install and run a plugin](/plugins/use/) |
 
+## Working with an assistant
+
+The first row is a message of hiewbie. The client shows the others.
+
+| Message | What it means | What to do |
+| --- | --- | --- |
+| `The session is not shared: …` | hiewbie could not start the session | The reason is after the colon |
+| `no editor shares its session` | No editor waits for the client | [Share the session](/guides/assistant/#share-the-session), then ask again |
+| `several editors share a session: …` | The client does not know which one you mean | End the other sessions, or [name one](/guides/assistant/#several-editors) |
+| `another program works in this session` | A session has one client at a time | <kbd>F4</kbd> in the window of the session ends the other connection |
+| `the user has a window open in the editor` | The assistant cannot move while you have a window open | Close the window |
+| `the bytes changed since that revision; read them again` | You changed the file after the assistant read it | The assistant reads the bytes again |
+
 ## Starting the program
 
 | Message | What it means | What to do |
