@@ -2260,11 +2260,11 @@ mod tests {
                 "{error}"
             );
         }
-        assert!(
-            Point::AddressMap(None)
-                .check_options(&[("--entry", true)])
-                .is_err()
-        );
+        let map = Point::AddressMap(None);
+        for flag in ["--entry", "--count", "--address"] {
+            assert!(map.check_options(&[(flag, true)]).is_ok(), "{flag}");
+        }
+        assert!(map.check_options(&[("--references", true)]).is_err());
         assert!(
             Point::FormatView
                 .check_options(&[("--extension-key", true), ("--bank", true)])
