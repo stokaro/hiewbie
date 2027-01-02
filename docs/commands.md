@@ -5920,6 +5920,20 @@ runs the program.
 In both, Enter goes to the bytes of a field. A parser that stops early keeps the fields
 before that place and says `Incomplete`.
 
+### Python scripts
+
+Two plugins run a Python script of yours on the open file. The editor asks before it starts `python3`.
+
+[`python`](../plugins/python/README.md) shows what the script prints, goes to the places that it names, and opens the bytes
+that it makes as a read-only document. [inflate.py](../plugins/python/scripts/inflate.py) unpacks a marked zlib stream, and
+[copy-as.py](../plugins/python/scripts/copy-as.py) writes a marked block as source text.
+
+[`python-edit`](../plugins/python-edit/README.md) is for a script that changes bytes. The editor shows the changes and asks
+you, and they are one step of Undo.
+
+A script uses the module `hiewbie` or [a part of the module `hiew`](../plugins/python/README.md#the-module-hiew) that scripts for
+PyHiew 0.5 use. Python and the script have all your rights.
+
 ### Extensions on the command line
 
 `--run-extension` runs one analysis module on one file without a terminal and

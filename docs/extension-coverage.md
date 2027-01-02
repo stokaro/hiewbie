@@ -120,7 +120,7 @@ These hold for every extension and have tests of their own:
 | BL_FILE, Locate, CRACK | Works | |
 | NamesPeMap, LoadMapEx, DSymLoad | Part | Choice of what wins when a name exists: the name of the user always stays. A file has at most 16,384 names and comments. The editor itself imports [MAP files](annotations.md) |
 | MSVC Demangler, LibView | Works | A function key asks for the name or the filter over the view. `library-symbols` lists and filters a library; a demangler has to bring its own rules for names |
-| HiewLua, CalcLuator, TempLuator, PyHiew | Part | Scripts run as a module with the script as a file, and a function key asks for the next line of a console. No calls back into other commands and no text of more than one line |
+| HiewLua, CalcLuator, TempLuator, PyHiew | Part | [`python`](../plugins/python/README.md) runs Python scripts, also with a part of the functions of PyHiew. Scripts of another language run as a module with the script as a file, and a function key asks for the next line of a console. No calls back into other commands and no text of more than one line |
 | SciView | Missing | A text editor as a service |
 | Hiewkey | Works | `command-menu` is such a menu |
 | cursor | Part | A color for the whole line |

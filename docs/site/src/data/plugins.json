@@ -1050,6 +1050,26 @@
    ]
   },
   {
+   "id": "python",
+   "name": "Python script",
+   "start": "command",
+   "summary": [
+    {
+     "text": "Run a Python script of yours on the open file, and see its text, its places and the document that it makes."
+    }
+   ]
+  },
+  {
+   "id": "python-edit",
+   "name": "Change bytes with Python",
+   "start": "command",
+   "summary": [
+    {
+     "text": "Run a Python script of yours that proposes other bytes for the open file."
+    }
+   ]
+  },
+  {
    "id": "riscv",
    "name": "RISC-V",
    "start": "file",
