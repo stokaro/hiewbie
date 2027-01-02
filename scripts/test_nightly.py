@@ -38,6 +38,7 @@ class GitHub:
         self.number = 0
         self.broken = None
         self.refuse_tag = False
+        self.terminals = [{"status": "completed"}]
 
     def add(self, name, body):
         self.number += 1
@@ -58,8 +59,13 @@ class GitHub:
         fields = {pair.split("=", 1)[0]: pair.split("=", 1)[1]
                   for flag, pair in zip(args, args[1:]) if flag in ("-f", "-F")}
         if args[:2] == ("workflow", "run"):
-            assert args[2:] == (nightly.WORKFLOW, "--repo", release.REPO, "--ref", nightly.BRANCH)
-            self.log.append("run")
+            assert args[2] in (nightly.WORKFLOW, nightly.TERMINALS)
+            assert args[3:] == ("--repo", release.REPO, "--ref", nightly.BRANCH)
+            if args[2] == nightly.TERMINALS:
+                self.log.append("terminals")
+                self.terminals = [{"status": "queued"}]
+            else:
+                self.log.append("run")
             return b""
         if args[:2] == ("release", "create"):
             assert self.release is None and "--prerelease" in args and "--latest=false" in args
@@ -81,6 +87,8 @@ class GitHub:
         assert args[0] == "api"
         method = args[args.index("--method") + 1] if "--method" in args else "GET"
         endpoint = next(arg for arg in args if arg.startswith("repos/")).removeprefix(f"repos/{release.REPO}/")
+        if endpoint.startswith(f"actions/workflows/{nightly.TERMINALS}/runs?head_sha="):
+            return encode({"workflow_runs": self.terminals})
         if endpoint == "releases/latest":
             assert method == "GET"
             return encode({"tag_name": "v1.2.2"})
@@ -144,6 +152,18 @@ class SelectionTests(unittest.TestCase):
     def test_a_commit_with_other_workflow_files_is_left_for_the_next_night(self):
         self.assertIsNone(self.select(["c3", "c2"], {"c2"}, workflows={"c2": "older"}))
 
+    def test_a_warning_tells_why_newer_commits_wait(self):
+        def text(*arguments, **options):
+            with mock.patch("builtins.print") as said:
+                self.assertIsNone(self.select(*arguments, **options))
+            return "\n".join(call.args[0] for call in said.call_args_list)
+
+        warning = "::warning title=The nightly build stays as it is::"
+        self.assertIn(warning, text(["c3", "c2"], set()))
+        self.assertIn(warning, text(["c3", "c2"], {"c2"}, published="c2"))
+        self.assertIn(warning, text(["c3", "c2"], {"c2"}, workflows={"c2": "older"}))
+        self.assertNotIn(warning, text(["c3", "c2"], set(), published="c3"))
+
     def test_a_commit_passes_only_with_every_workflow_of_a_release(self):
         seen = []
 
@@ -157,7 +177,24 @@ class SelectionTests(unittest.TestCase):
             self.assertFalse(nightly.passed(OLD))
             seen.clear()
             self.assertTrue(nightly.passed(NEW))
-        self.assertEqual(seen, list(nightly.release_candidate.WORKFLOWS))
+        self.assertEqual(sorted(seen), sorted(nightly.release_candidate.WORKFLOWS))
+
+    def test_only_missing_terminal_checks_can_be_added(self):
+        for broken, runs, expected in (
+            (nightly.TERMINALS, [], True),
+            (nightly.TERMINALS, [{"status": "completed"}], False),
+            (nightly.TERMINALS, [{"status": "in_progress"}], False),
+            ("rust.yml", [], False),
+        ):
+            def run(repository, workflow, commit):
+                if workflow == broken:
+                    raise SystemExit(f"{workflow} has no run")
+                return 1
+
+            with (self.subTest(broken=broken, runs=runs),
+                  mock.patch.object(nightly.release_candidate, "select_run", run),
+                  mock.patch.object(nightly, "terminal_runs", return_value=runs)):
+                self.assertEqual(nightly.passed(NEW), expected)
 
 
 class PublisherTests(unittest.TestCase):
@@ -288,6 +325,48 @@ class PublisherTests(unittest.TestCase):
             nightly.start()
         self.assertEqual(self.github.log, ["run", "run"])
 
+    def start_without_terminal_checks(self, answers, green=True):
+        """Start a build for a commit without terminal checks. `answers` are the later states of their run."""
+        self.github.terminals = []
+        clock = [0]
+        steps = iter(answers)
+
+        def sleep(seconds):
+            clock[0] += seconds
+            self.github.terminals = [{"status": next(steps, answers[-1])}]
+
+        def select(repository, workflow, commit):
+            self.assertEqual((workflow, commit), (nightly.TERMINALS, NEW))
+            if not green:
+                raise SystemExit("the terminal checks failed")
+            return 1
+
+        with (mock.patch.object(nightly, "expect_run", return_value=NEW),
+              mock.patch.object(nightly, "select_commit", return_value=NEW),
+              mock.patch.object(nightly.release_candidate, "select_run", select),
+              mock.patch.object(nightly.time, "sleep", sleep),
+              mock.patch.object(nightly.time, "monotonic", lambda: clock[0])):
+            nightly.start()
+
+    def test_the_start_runs_missing_terminal_checks_before_the_build(self):
+        self.start_without_terminal_checks(["queued", "in_progress", "completed"])
+        self.assertEqual(self.github.log, ["terminals", "run"])
+
+    def test_failed_or_endless_terminal_checks_start_no_build(self):
+        with self.assertRaisesRegex(SystemExit, "failed"):
+            self.start_without_terminal_checks(["completed"], green=False)
+        with self.assertRaisesRegex(SystemExit, "did not end"):
+            self.start_without_terminal_checks(["in_progress"])
+        self.assertNotIn("run", self.github.log)
+
+    def test_one_lost_answer_does_not_end_the_wait(self):
+        lost = nightly.subprocess.CalledProcessError(1, "gh")
+        with (mock.patch.object(nightly, "terminal_runs", side_effect=[lost, [{"status": "completed"}]]),
+              mock.patch.object(nightly.release_candidate, "select_run", return_value=1),
+              mock.patch.object(nightly.time, "sleep")):
+            nightly.check_terminals(NEW)
+        self.assertEqual(self.github.log, ["terminals"])
+
 
 class WorkflowTests(unittest.TestCase):
     def test_the_workflow_uses_the_candidate_of_a_release_on_its_own_branch(self):
@@ -301,6 +380,14 @@ class WorkflowTests(unittest.TestCase):
             self.assertIn(f"value: ${{{{ jobs.assemble.outputs.{output} }}}}", candidate)
         # The candidate itself publishes for a version tag only.
         self.assertIn("startsWith(github.ref, 'refs/tags/v')", candidate)
+
+    def test_the_start_has_time_for_the_terminal_checks(self):
+        text = (WORKFLOWS / nightly.WORKFLOW).read_text()
+        job = text.split("\n  start:\n")[1].split("\n  candidate:\n")[0]
+        minutes = int(re.search(r"timeout-minutes: (\d+)", job)[1])
+        self.assertGreater(minutes, nightly.WAIT_SECONDS / 60 + 10)
+        self.assertIn("actions: write", job)
+        self.assertIn("  workflow_dispatch:\n", (WORKFLOWS / nightly.TERMINALS).read_text())
 
     def test_a_push_to_main_does_not_cancel_the_checks_of_the_one_before(self):
         for workflow in nightly.release_candidate.WORKFLOWS:

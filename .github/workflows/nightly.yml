@@ -41,7 +41,8 @@ jobs:
     if: ${{ github.event_name != 'pull_request' && github.repository == 'stokaro/hiewbie' && github.ref == 'refs/heads/main' }}
     needs: tests
     runs-on: ubuntu-26.04
-    timeout-minutes: 15
+    # It can wait for the checks of the terminal applications.
+    timeout-minutes: 110
     permissions:
       actions: write
       contents: write

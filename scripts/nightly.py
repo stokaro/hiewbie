@@ -2,7 +2,9 @@
 """Keep the prerelease `nightly` at the newest commit of main that passed every check.
 
 `start` runs on main. It selects the commit and starts the release candidate for
-it on a branch, because a workflow can only start on a branch or a tag. `publish`
+it on a branch, because a workflow can only start on a branch or a tag. Most changes
+do not start the checks of the terminal applications, so `start` does that first
+when nothing else is missing. `publish`
 runs on that branch, after the candidate passed the gate of a release. It replaces
 the files of the prerelease. A file has `nightly` in place of the version, so a link
 to it stays valid. No version tag and no version release is touched.
@@ -18,6 +20,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 import publish_release as release
 
@@ -31,6 +34,9 @@ WORKFLOW = "nightly.yml"
 WORKFLOW_FILES = ".github/workflows"
 # How far back a commit can be when the newer ones have an incomplete set of checks.
 COMMITS = 40
+# The checks that run on main only after a change of the terminal. They take 45 minutes.
+TERMINALS = release_candidate.TERMINALS
+POLL_SECONDS, WAIT_SECONDS = 60, 90 * 60
 # A new file has this in front of its name until the old one is gone.
 STAGED = "new-"
 
@@ -55,14 +61,25 @@ def workflow_tree(commit: str) -> str:
     ).strip()
 
 
+def terminal_runs(commit: str) -> list[dict]:
+    return release.api(f"actions/workflows/{TERMINALS}/runs?head_sha={commit}&per_page=100")["workflow_runs"]
+
+
 def passed(commit: str) -> bool:
-    for workflow in release_candidate.WORKFLOWS:
+    """Whether every check passed, or only the one that `start` can add has no run."""
+    for workflow in (*(name for name in release_candidate.WORKFLOWS if name != TERMINALS), TERMINALS):
         try:
             release_candidate.select_run(REPO, workflow, commit)
         except SystemExit as problem:
             print(f"{commit[:8]}: {problem}")
-            return False
+            # A run that failed or was canceled is not started again.
+            return workflow == TERMINALS and not terminal_runs(commit)
     return True
+
+
+def keep(reason: str) -> None:
+    """Say on the page of the run that newer commits wait, because the run itself is green."""
+    print(f"::warning title=The nightly build stays as it is::{reason}")
 
 
 def select_commit(head: str, published: str | None) -> str | None:
@@ -73,20 +90,42 @@ def select_commit(head: str, published: str | None) -> str | None:
     ).split()
     workflows = workflow_tree(head)
     for commit in commits:
+        if commit == head == published:
+            print(f"{commit[:8]} is published, and main has nothing newer.")
+            return None
         if commit == published:
-            print(f"{commit[:8]} is published, and no newer commit passed every check.")
+            keep(f"{commit[:8]} is published, and no newer commit passed every check.")
             return None
         if workflow_tree(commit) != workflows:
-            print(f"{commit[:8]}: main has other workflow files now.")
+            keep(f"No newer commit passed every check, and main has other workflow files than {commit[:8]}.")
             return None
         if passed(commit):
             return commit
-    print(f"None of the last {len(commits)} commits passed every check.")
+    keep(f"None of the last {len(commits)} commits passed every check.")
     return None
 
 
 def published_commit() -> str | None:
     return release.tag_commit(TAG) if release.find_release(TAG) else None
+
+
+def check_terminals(commit: str) -> None:
+    """Run the missing checks on the branch of the build and wait for them."""
+    release.gh("workflow", "run", TERMINALS, "--repo", REPO, "--ref", BRANCH)
+    print(f"Started {TERMINALS} on {commit}.", flush=True)
+    deadline = time.monotonic() + WAIT_SECONDS
+    while time.monotonic() < deadline:
+        time.sleep(POLL_SECONDS)
+        try:
+            runs = terminal_runs(commit)
+        except subprocess.CalledProcessError:
+            # One lost answer does not end the wait.
+            continue
+        if runs and all(run["status"] == "completed" for run in runs):
+            # This stops the build when the run is not green.
+            release_candidate.select_run(REPO, TERMINALS, commit)
+            return
+    raise SystemExit(f"{TERMINALS} did not end on {commit} within {WAIT_SECONDS // 60} minutes.")
 
 
 def start() -> None:
@@ -98,6 +137,8 @@ def start() -> None:
     if any(row["ref"] == ref for row in branches):
         release.gh("api", "--method", "DELETE", f"repos/{REPO}/git/{ref}")
     release.gh("api", "--method", "POST", f"repos/{REPO}/git/refs", "-f", f"ref={ref}", "-f", f"sha={commit}")
+    if not terminal_runs(commit):
+        check_terminals(commit)
     release.gh("workflow", "run", WORKFLOW, "--repo", REPO, "--ref", BRANCH)
     print(f"Started the nightly build of {commit}.")
 
