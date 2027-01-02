@@ -52,6 +52,7 @@ export default defineConfig({
             { label: 'Calculate an address', slug: 'guides/calculator' },
             { label: 'Save, undo and recover', slug: 'guides/saving' },
             { label: 'Repeat keys with a macro', slug: 'guides/macros' },
+            { label: 'Work with an AI assistant', slug: 'guides/assistant' },
           ],
         },
         {

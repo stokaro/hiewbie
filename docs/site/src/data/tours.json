@@ -609,5 +609,34 @@
     ]
    }
   ]
+ },
+ "share": {
+  "options": [
+   "--mode",
+   "hex"
+  ],
+  "steps": [
+   {
+    "id": "index",
+    "keys": [
+     "F1",
+     "/",
+     "\"share"
+    ]
+   },
+   {
+    "id": "window",
+    "keys": [
+     "Enter",
+     "F2"
+    ]
+   },
+   {
+    "id": "waiting",
+    "keys": [
+     "Esc"
+    ]
+   }
+  ]
  }
 }

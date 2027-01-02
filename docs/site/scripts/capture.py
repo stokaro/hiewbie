@@ -121,12 +121,14 @@ def runs(cells: list[tuple[str, int, int]]) -> list[list]:
     return joined
 
 
-# What a release or another computer changes: the version in the title, and the
-# two folders of the list of extensions. The second one is in the lower border.
+# What a release, another computer or the next run changes: the version in the
+# title, the two folders of the list of extensions, where the second one is in
+# the lower border, and the number of a shared session.
 CHANGING = (
     (re.compile(r"hiewbie( \d+\.\d+\.\d+)"), " "),
     (re.compile(r"║ No HEM modules( in .*?)║"), " "),
     (re.compile(r"╚═*([^═╝]+extensions)═*╝"), "═"),
+    (re.compile(r"hiewbie --mcp --session( \d+)"), " "),
 )
 
 
