@@ -3468,9 +3468,10 @@ def compare_files(binary: Path, directory: Path) -> None:
     directory.mkdir(parents=True)
     left = directory / "old.bin"
     right = directory / "new.bin"
-    before = bytes(range(256)) * 16
+    # No block comes twice, so the search for the insertion has one answer.
+    before = b"".join(hashlib.sha256(bytes([number])).digest() for number in range(128))
     after = bytearray(before)
-    after[0x10] = 0xAA
+    after[0x10] ^= 0xFF
     after[0x200:0x200] = b"\x90" * 0x20
     left.write_bytes(before)
     right.write_bytes(after)
