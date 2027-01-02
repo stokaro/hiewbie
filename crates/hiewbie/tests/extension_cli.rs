@@ -2724,11 +2724,8 @@ fn the_banked_map_runs_headless_as_a_contribution() {
             &["address-map:ram"],
             "has no address space ram; its space is cpu",
         ),
-        (
-            &["address-map", "--count", "2"],
-            "--count needs a map with a code= line",
-        ),
-        (&["address-map", "--raw"], "does not take --raw"),
+        (&["address-map", "--count", "2"], "does not take --count"),
+        (&["address-map", "--entry"], "does not take --entry"),
     ] {
         let error = refusal(&map(options));
         assert!(error.contains(expected), "{options:?}: {error}");
@@ -3726,6 +3723,9 @@ fn a_gba_cartridge_has_its_code_addresses_and_header_headless() {
     fs::write(root.join("demo.gba"), &image).unwrap();
     image[0xbd] ^= 1;
     fs::write(root.join("wrong.gba"), &image).unwrap();
+    // BLX of ARMv5T, and two bytes of an instruction of four.
+    let code = [0x33, 0xff, 0x2f, 0xe1, 0x2e, 0x00];
+    fs::write(root.join("code.bin"), code).unwrap();
     let plugin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/gba/gba.hxe");
     let run = |options: &[&str]| {
         let mut arguments = vec!["--run-extension", plugin.to_str().unwrap()];
@@ -3735,23 +3735,36 @@ fn a_gba_cartridge_has_its_code_addresses_and_header_headless() {
     };
     for (options, expected) in [
         (
-            &["address-map", "--entry", "--count", "1", "demo.gba"][..],
-            "Code with arm armv4t (1):\n  FO 0000000000000000 08000000  2E0000EA  b 0x80000c0  -> 080000C0\n",
+            &["decoder:arm", "--entry", "--count", "1", "demo.gba"][..],
+            "FO 0000000000000000 08000000  2E0000EA  b 0080000C0  -> jump 080000C0\n",
         ),
         (
             &[
-                "address-map",
+                "decoder:arm",
                 "--address",
                 "80000e8",
                 "--count",
-                "2",
+                "3",
                 "demo.gba",
             ],
-            "  FO 00000000000000E8 080000E8  080280E5  str r0, [r0, 0x208]\n  FO 00000000000000EC 080000EC  10109FE5  ldr r1, [pc, 0x10]",
+            "FO 00000000000000E8 080000E8  080280E5  str r0,[r0,#0208]\n\
+             FO 00000000000000EC 080000EC  10109FE5  ldr r1,[008000104]  -> read 08000104\n\
+             FO 00000000000000F0 080000F0  05208FE2  adr r2,0080000FD  -> read 080000FD\n",
         ),
         (
             &[
-                "address-map",
+                "decoder:thumb",
+                "--address",
+                "8000108",
+                "--count",
+                "1",
+                "demo.gba",
+            ],
+            "FO 0000000000000108 08000108  7847      bx pc  -> jump 0800010C (gba.arm)\n",
+        ),
+        (
+            &[
+                "decoder:arm",
                 "--bank",
                 "0:1",
                 "--entry",
@@ -3759,7 +3772,12 @@ fn a_gba_cartridge_has_its_code_addresses_and_header_headless() {
                 "1",
                 "demo.gba",
             ],
-            "  FO 00000000000000C0 020000C0  070000EA  b 0x20000e4  -> 020000E4\n",
+            "FO 00000000000000C0 020000C0  070000EA  b 0020000E4  -> jump 020000E4\n",
+        ),
+        (
+            &["decoder:arm", "--base", "3000000", "code.bin"],
+            "FO 0000000000000000 03000000  33FF2FE1  #UD ; requires ARMv5T\n\
+             FO 0000000000000004 03000004  2E00      #TRUNC\n",
         ),
         (
             &["address-map", "--address", "a000104", "demo.gba"],
@@ -3772,35 +3790,13 @@ fn a_gba_cartridge_has_its_code_addresses_and_header_headless() {
         let text = String::from_utf8(output.stdout).unwrap();
         assert!(text.contains(expected), "{expected}\n{text}");
     }
-    let json = report(&run(&[
-        "address-map",
-        "--entry",
-        "--count",
-        "3",
-        "--json",
-        "demo.gba",
-    ]));
-    assert_eq!(json["code"]["decoder"], "arm");
-    assert_eq!(json["code"]["arm_revision"], "armv4t");
-    assert_eq!(json["code"]["rows"].as_array().unwrap().len(), 3);
-    assert_eq!(json["code"]["rows"][0]["target"], "134217920");
-    for (options, expected) in [
-        (
-            &[
-                "address-map",
-                "--address",
-                "8000200",
-                "--count",
-                "1",
-                "demo.gba",
-            ][..],
-            "has no file bytes in the address map of Game Boy Advance",
-        ),
-        (&["decoder:arm", "demo.gba"], "does not contribute decoder"),
-    ] {
-        let reason = refusal(&run(options));
-        assert!(reason.contains(expected), "{reason}");
-    }
+    let output = run(&["decoder:arm", "--address", "8000200", "demo.gba"]);
+    assert!(!output.status.success());
+    let reason = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        reason.contains("address 8000200 has no file bytes in the address map of Game Boy Advance"),
+        "{reason}"
+    );
 }
 
 #[test]

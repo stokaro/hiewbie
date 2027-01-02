@@ -12,7 +12,7 @@ pub use artifact::{
 
 use std::cmp::Ordering;
 
-use crate::address_map::{MAX_FORMAT_LABEL, MapCode};
+use crate::address_map::MAX_FORMAT_LABEL;
 use crate::annotations::AnnotationDialog;
 use crate::formats::FileRange;
 use crate::instructions::{
@@ -726,15 +726,6 @@ pub struct DecoderDeclaration {
     pub pointer_unit: u8,
 }
 
-/// What a `code=` line names.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum CodeDeclaration {
-    /// The id of a `decoder=` line of the same manifest.
-    Decoder(String),
-    /// `hiewbie.<decoder>`, a decoder of the editor.
-    BuiltIn(MapCode),
-}
-
 /// An address space: `address-space=<id>:<name>:<address bits>`.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AddressSpaceDeclaration {
@@ -744,7 +735,7 @@ pub struct AddressSpaceDeclaration {
     pub address_bits: u8,
     /// The decoder of the `code=` line, which Code uses while
     /// the map applies and the user chose no architecture.
-    pub code: Option<CodeDeclaration>,
+    pub code: Option<String>,
     /// The format name of the `label=` line, which the Hex title shows as it
     /// shows `PE` or `ELF`.
     pub label: Option<String>,
@@ -1448,13 +1439,10 @@ impl AnalysisManifest {
                     title: space.name.clone(),
                     address_bits: space.address_bits,
                     signatures: self.formats.clone(),
-                    code: match space.code.as_ref() {
-                        Some(CodeDeclaration::Decoder(code)) => {
-                            ContributedName::architecture(&self.id, code).map(MapCode::contributed)
-                        }
-                        Some(CodeDeclaration::BuiltIn(code)) => Some(*code),
-                        None => None,
-                    },
+                    code: space
+                        .code
+                        .as_ref()
+                        .and_then(|code| ContributedName::architecture(&self.id, code)),
                     label: space.label.clone(),
                 })
             })
@@ -2701,27 +2689,22 @@ fn parse_contributions<'a>(
                 "{named}: a code= line needs an address-space= line before it"
             )));
         };
-        space.code = Some(if let Some(built_in) = code.strip_prefix("hiewbie.") {
-            CodeDeclaration::BuiltIn(
-                MapCode::parse_built_in(built_in)
-                    .map_err(|problem| manifest_error(&format!("{named}: {problem}")))?,
-            )
-        } else {
-            let decoders = &contributions.decoders;
-            let Some(decoder) = decoders.iter().find(|decoder| decoder.id == code) else {
-                return Err(manifest_error(&format!(
-                    "{named}: a code= line names the id of a decoder= line, or a decoder of the \
-                     editor such as hiewbie.arm"
-                )));
-            };
-            // A map counts in bytes and shows its addresses in them.
-            if decoder.unit != 1 {
-                return Err(manifest_error(&format!(
-                    "{named}: a code= line names a decoder without a unit= line"
-                )));
-            }
-            CodeDeclaration::Decoder(code.into())
-        });
+        let Some(decoder) = contributions
+            .decoders
+            .iter()
+            .find(|decoder| decoder.id == code)
+        else {
+            return Err(manifest_error(&format!(
+                "{named}: a code= line names the id of a decoder= line"
+            )));
+        };
+        // A map counts in bytes and shows its addresses in them.
+        if decoder.unit != 1 {
+            return Err(manifest_error(&format!(
+                "{named}: a code= line names a decoder without a unit= line"
+            )));
+        }
+        space.code = Some(code.into());
     }
     if let Some(label) = line.and_then(|line| line.strip_prefix("label=")) {
         let named = quoted(line.unwrap_or_default());
@@ -4440,25 +4423,18 @@ mod tests {
             ("code=toy\n", Some("int3-runs.toy"), None),
             ("label=TOY\n", None, Some("TOY")),
             ("code=toy\nlabel=TOY\n", Some("int3-runs.toy"), Some("TOY")),
-            ("code=hiewbie.x86-16\n", Some("x86-16"), None),
-            (
-                "code=hiewbie.thumb:armv4t\nlabel=T\n",
-                Some("thumb"),
-                Some("T"),
-            ),
         ] {
             let manifest = map(lines).unwrap();
             let [space] = &manifest.address_spaces()[..] else {
                 panic!("expected one address space");
             };
-            let mode = space.code.map(|code| code.mode.to_string());
-            assert_eq!(mode.as_deref(), code);
+            assert_eq!(space.code.as_ref().map(ContributedName::as_str), code);
             assert_eq!(space.label.as_deref(), label);
         }
         for (code, expected) in [
             (
                 "code=other\n",
-                "code=other: a code= line names the id of a decoder= line, or a decoder of the editor",
+                "code=other: a code= line names the id of a decoder= line",
             ),
             ("code=toy\ncode=toy\n", "code= is there twice"),
             (

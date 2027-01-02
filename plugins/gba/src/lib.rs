@@ -1,14 +1,14 @@
 //! Game Boy Advance cartridges for hiewbie, plugin ABI 2. README.md describes
 //! the plugin.
 //!
-//! The module gives the editor the address map and the F8 screen of a cartridge
-//! (ADR 0015). The map names the editor's own decoder for the code. The module
-//! reads the file and changes nothing.
+//! The module gives the editor the decoders of ARMv4T, the address map and the
+//! F8 screen of a cartridge (ADR 0015). It reads the file and changes nothing.
 
 // Only the exports use the modules, and a native build has none. The tests run
 // natively.
 #![cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 
+mod decode;
 mod header;
 mod map;
 mod panel;

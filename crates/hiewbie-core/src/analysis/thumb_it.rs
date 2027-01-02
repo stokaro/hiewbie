@@ -106,7 +106,7 @@ impl Analysis {
                 &prefix[at..len],
                 place.at(VirtualAddress::new(base + at as u64)),
                 endian,
-                self.arm_revision_for(DecodeMode::Thumb),
+                self.interpretation.arm_revision,
                 None,
                 &mut next_state,
             );

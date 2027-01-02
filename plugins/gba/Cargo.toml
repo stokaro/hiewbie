@@ -1,13 +1,16 @@
 [package]
 name = "hiewbie-gba"
-description = "Game Boy Advance cartridges for hiewbie: address map and F8 header screen"
-version = "2.0.0"
+description = "Game Boy Advance cartridges for hiewbie: ARMv4T decoder, address map and F8 header screen"
+version = "1.0.0"
 license = "MIT"
 edition = "2024"
 publish = false
 
 [lib]
 crate-type = ["cdylib"]
+
+[dependencies]
+hiewbie-decoder-guest = { path = "../../crates/hiewbie-decoder-guest" }
 
 [profile.release]
 opt-level = "s"

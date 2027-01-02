@@ -55,9 +55,8 @@ The version works with raw input, an explicit architecture, and ELF entry or
 mapping hints. It does not depend on the byte order of the instructions, and
 it stays selected after a branch that exchanges ARM and Thumb.
 
-The address map of a plugin can name the version of a file. The
-[`gba` plugin](../plugins/gba/README.md) does so with `armv4t` for Game Boy Advance files.
-Ctrl+A then shows `auto, armv4t`, and a version that the user chooses wins.
+The [`gba` plugin](../plugins/gba/README.md) has ARMv4T decoders of its own for Game
+Boy Advance files. They know the same instructions as `armv4t` here.
 
 The [version table](../tests/fixtures/arm-profiles.tsv) gives the expected row
 of ARM-06 and of one instruction per feature in each of the nine versions and

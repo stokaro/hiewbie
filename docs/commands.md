@@ -4469,6 +4469,7 @@ same rows. The command line shows the text of the plugin.
 | [`ebc`](../plugins/ebc/README.md) | EFI Byte Code, virtual machine 1.0 |
 | [`ebpf`](../plugins/ebpf/README.md) | eBPF versions 1 to 4 |
 | [`gameboy`](../plugins/gameboy/README.md) | Sharp SM83 of the Game Boy and Game Boy Color |
+| [`gba`](../plugins/gba/README.md) | ARMv4T of the Game Boy Advance, ARM and Thumb |
 | [`huc6280`](../plugins/huc6280/README.md) | Hudson HuC6280 of the PC Engine, and 65C02 |
 | [`ia64`](../plugins/ia64/README.md) | IA-64 of all Itanium processors |
 | [`m68k`](../plugins/m68k/README.md) | Motorola 68000, 68008, 68010, 68020, 68030, 68040 and CPU32, and ColdFire |
@@ -4558,15 +4559,15 @@ a call to 4000h to 7FFFh has no key. For a dump without a header choose
 `gameboy.sm83` in Ctrl+A and set the address of the first byte with F4, or use
 `--contribution decoder` with `--base`. The decoder has no CPU profiles.
 
-A Game Boy Advance cartridge has a header too. With the [`gba` plugin](../plugins/gba/README.md) Code
-uses the editor's own ARM decoder as ARMv4T, with the cartridge
+A Game Boy Advance cartridge has a header too. Code uses `gba.arm` with the cartridge
 at 08000000h, and Goto also takes the addresses of its mirrors at 0A000000h and
 0C000000h. For a multiboot image select 02000000h with F8, F6, with Shift+F8 or with
 `analysis.select-bank 0 1`. The key of `bx pc` leads from Thumb to ARM code; to read
-other Thumb code choose `Thumb` in Ctrl+A. For a dump without a header choose `ARM` or `Thumb` there,
-`armv4t` with F5 and the address of the first byte with F4. Without a terminal, use
-`--contribution address-map --count N` with `--entry` or `--address`,
-and `--bank 0:1` for a multiboot image.
+other Thumb code choose `gba.thumb` in Ctrl+A. For a dump without a header choose one of
+the two decoders and set the address of the first byte with F4. Without a terminal, use
+`--contribution decoder:arm` or `decoder:thumb` with `--entry`, `--address` or `--base`,
+and `--bank 0:1` for a multiboot image. The decoders know ARMv4T and have no CPU
+profiles.
 
 An AVR firmware image that starts with `jmp` uses `avr.avr` with Flash byte
 addresses as soon as the plugin is loaded, and F8 in Hex or Code lists the vectors
@@ -6015,7 +6016,6 @@ hiewbie --run-extension chip8-decoder.hxe --contribution decoder --base 200 --ad
 hiewbie --run-extension opcode-table.hxe --contribution decoder --extension-argument table=toy16.txt --offset 4 demo.toy
 hiewbie --run-extension avr.hxe --contribution assembler --offset 74 --assemble "ldi r16,0x2b" firmware.bin
 hiewbie --run-extension banked-map.hxe --contribution address-map --bank 0:1 --address 8000 --offset 2010 game.bnk
-hiewbie --run-extension gba.hxe --contribution address-map --entry --count 16 game.gba
 hiewbie --run-extension header-fields.hxe --contribution format-view --json file.hdf
 hiewbie --run-extension header-fields.hxe --contribution format-view --extension-key Down --extension-key Down --extension-key Down --extension-key F3 --extension-key =1234 --extension-copy new.hdf file.hdf
 hiewbie --run-extension tile-pixels.hxe --contribution pixels:grid --json tiles.pxt
@@ -6098,9 +6098,7 @@ module's map for the file, as Shift+F8 lists them, and the processor when the ma
 names one. `--bank SLOT:BANK` selects a bank first, as Enter on a bank does, and can
 be repeated for other slots. `--address ADDR` prints the file offset of that address,
 and a position option prints the address of that file offset; when there is none, the
-line gives the reason, and the command still succeeds. With
-`--count N` and a map that names a decoder in its `code=` line, it also prints up to N rows of Code from `--address`,
-`--offset` or `--entry`, in JSON under `code`.
+line gives the reason, and the command still succeeds.
 
 `format-view` prints the first screen that F8 shows in a terminal of 80 by 25
 cells: each window with its form, title and lines, the function keys, and the

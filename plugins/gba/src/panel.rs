@@ -6,8 +6,10 @@
 
 use std::fmt::Write;
 
+use hiewbie_decoder_guest::{Code, Instruction, Status};
+
 use crate::header::{FIXED, Header, Load};
-use crate::{Source, map};
+use crate::{Source, decode, map};
 
 const HEADER_COLUMNS: u16 = 74;
 const LIST_COLUMNS: u16 = 34;
@@ -152,18 +154,23 @@ fn hex(bytes: &[u8]) -> String {
     })
 }
 
-/// The branch at the start of the header, in the notation of Code.
+/// The instruction at the start of the header.
 fn entry(header: &Header, load: Load) -> String {
-    let &[low, middle, high, operation] = header.field(0, 4) else {
-        return "no branch".into();
+    let mut row = Instruction::new();
+    let code = Code {
+        bytes: header.field(0, 4),
+        before: &[],
+        previous: None,
+        address: load.base().into(),
+        profile: None,
+        big_endian: false,
     };
-    // B without a condition, and a signed distance in words from PC.
-    if operation != 0xea {
-        return "no branch".into();
+    decode::arm(&code, &mut row);
+    if row.status() == Status::Ok {
+        row.text().into()
+    } else {
+        "no instruction".into()
     }
-    let distance = i32::from_le_bytes([0, low, middle, high]) >> 6;
-    let target = load.base().wrapping_add(8).wrapping_add_signed(distance);
-    format!("b {target:09X}")
 }
 
 fn size(bytes: u64) -> String {

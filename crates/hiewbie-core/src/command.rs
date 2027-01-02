@@ -2061,13 +2061,13 @@ impl<S: ByteSource> Editor<S> {
             let shown = active.map.window_slot(address) == Some(slot);
             shown.then_some(address)
         });
-        let decoder = self.analysis.map_code();
+        let decoder = self.analysis.map_decoder();
         self.analysis.select_bank(slot, bank)?;
         self.analysis.reference_revision = self.analysis.reference_revision.saturating_add(1);
         self.refresh_analysis();
         // The instruction mode of a followed branch belongs to the decoder of the
         // other bank.
-        if self.analysis.map_code() != decoder {
+        if self.analysis.map_decoder() != decoder {
             self.analysis.symbol_mode = None;
         }
         let active = self.analysis.active_map().ok_or_else(|| {
