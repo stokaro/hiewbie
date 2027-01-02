@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::ffi::{CStr, c_int, c_void};
 use std::io::{self, Read, Write};
 use std::path::Path;
-use std::ptr;
+use std::ptr::{self, NonNull};
 use std::sync::{Mutex, MutexGuard};
 
 use hiewbie_hem::abi::{self, FILENAME_SIZE, HIEW_VERSION, Invocation, SDK_VERSION, status};
@@ -45,6 +45,9 @@ struct Call {
     reserved2: [u8; 104],
 }
 
+type EntryFn = unsafe extern "C" fn(*mut Call) -> c_int;
+type UnloadFn = unsafe extern "C" fn() -> c_int;
+
 #[repr(C)]
 struct Registration {
     size: c_int,
@@ -54,8 +57,8 @@ struct Registration {
     version: [u8; 2],
     flags: u32,
     reserved2: u32,
-    entry: Option<unsafe extern "C" fn(*mut Call) -> c_int>,
-    unload: Option<unsafe extern "C" fn() -> c_int>,
+    entry: Option<EntryFn>,
+    unload: Option<UnloadFn>,
     hem2hem: Option<unsafe extern "C" fn(*mut c_void) -> c_int>,
     reserved3: [c_int; 4],
     short_name: [u8; abi::SHORT_NAME_SIZE],
@@ -156,7 +159,8 @@ struct HostInfo {
     gate: *const c_void,
     handle: c_int,
     file: [u8; FILENAME_SIZE],
-    registration: *const Registration,
+    /// The module stores the address of its own structure here.
+    registration: Option<NonNull<Registration>>,
     reserved: [c_int; 4],
     services: *const Services,
     host: *const Host,
@@ -773,7 +777,17 @@ pub fn is_module(library: &[u8]) -> bool {
     library.windows(name.len()).any(|bytes| bytes == name)
 }
 
-fn load(path: &Path, host: &Host) -> Result<(Library, Box<HostInfo>, Module), (c_int, String)> {
+/// A module that registered. Its callbacks are read once, at the load.
+struct Loaded {
+    library: Library,
+    /// The module keeps the address of it.
+    _info: Box<HostInfo>,
+    module: Module,
+    entry: EntryFn,
+    unload: Option<UnloadFn>,
+}
+
+fn load(path: &Path, host: &Host) -> Result<Loaded, (c_int, String)> {
     let library = Library::open(path).map_err(|error| (status::LOAD_DLL, error))?;
     let load = library
         .symbol(EXPORT)
@@ -785,7 +799,7 @@ fn load(path: &Path, host: &Host) -> Result<(Library, Box<HostInfo>, Module), (c
         gate: ptr::null(),
         handle: 1,
         file: [0; FILENAME_SIZE],
-        registration: ptr::null(),
+        registration: None,
         reserved: [0; 4],
         services: &SERVICES,
         host,
@@ -801,23 +815,24 @@ fn load(path: &Path, host: &Host) -> Result<(Library, Box<HostInfo>, Module), (c
     if result != status::OK {
         return Err((result, String::new()));
     }
-    if info.registration.is_null() {
+    let Some(registration) = info.registration else {
         return Err((status::MODULE_INFO_NULL, String::new()));
-    }
+    };
     // SAFETY: the module registered its own structure, which lives as long as
     // the library. Only the size is read before it is known to match.
-    let size = unsafe { (*info.registration).size };
+    let size = unsafe { registration.cast::<c_int>().read() };
     if usize::try_from(size) != Ok(size_of::<Registration>()) {
         return Err((status::MODULE_INFO_SIZE, String::new()));
     }
     // SAFETY: as above, and the size says that it has this layout.
-    let registration = unsafe { &*info.registration };
+    let registration = unsafe { registration.as_ref() };
     if registration.size_of_int != 4 || registration.sdk[0] != SDK_VERSION.0 {
         return Err((status::SDK_INCOMPATIBLE, String::new()));
     }
-    if registration.entry.is_none() {
+    let Some(entry) = registration.entry else {
         return Err((status::NO_ENTRY_POINT, String::new()));
-    }
+    };
+    let unload = registration.unload;
     let text = |bytes: &[u8]| String::from_utf8_lossy(abi::c_string(bytes)).into_owned();
     let module = Module {
         flags: registration.flags,
@@ -832,10 +847,16 @@ fn load(path: &Path, host: &Host) -> Result<(Library, Box<HostInfo>, Module), (c
         load_address: None,
         dep: Dep::Unknown,
     };
-    Ok((library, info, module))
+    Ok(Loaded {
+        library,
+        _info: info,
+        module,
+        entry,
+        unload,
+    })
 }
 
-fn invoke(info: &HostInfo, call: Invocation, memory: impl FnOnce() -> MemoryStats) -> FromHelper {
+fn invoke(entry: EntryFn, call: Invocation, memory: impl FnOnce() -> MemoryStats) -> FromHelper {
     let mut frame = Box::new(Call {
         size: size_of::<Call>() as c_int,
         flags: call.flags,
@@ -848,11 +869,8 @@ fn invoke(info: &HostInfo, call: Invocation, memory: impl FnOnce() -> MemoryStat
         file_hash: call.file_hash,
         reserved2: [0; 104],
     });
-    // SAFETY: `load` checked the registration and its entry point.
-    let result = unsafe { (*info.registration).entry }
-        .map_or(status::NO_ENTRY_POINT, |entry| unsafe {
-            entry(&mut *frame)
-        });
+    // SAFETY: the header declares the entry point with this structure.
+    let result = unsafe { entry(&mut *frame) };
     FromHelper::Returned {
         result,
         actions: frame.actions,
@@ -936,7 +954,13 @@ pub fn serve(
         protocol: wire::PROTOCOL,
         pointer_bits: usize::BITS as u8,
     })?;
-    let (library, info, module) = match load(path, &host) {
+    let Loaded {
+        library,
+        _info,
+        module,
+        entry,
+        unload,
+    } = match load(path, &host) {
         Ok(loaded) => loaded,
         Err((status, detail)) => {
             return host.send(&FromHelper::LoadFailed {
@@ -950,13 +974,13 @@ pub fn serve(
     loop {
         match host.receive()? {
             Some(ToHelper::Invoke(call)) => {
-                let returned = invoke(&info, call, || host.stats());
+                let returned = invoke(entry, call, || host.stats());
                 host.send(&returned)?;
             }
             Some(ToHelper::Unload) => {
-                // SAFETY: `load` checked the registration.
-                let result = unsafe { (*info.registration).unload }
-                    .map_or(status::OK, |unload| unsafe { unload() });
+                // SAFETY: the library is loaded, and the header declares the
+                // callback without arguments.
+                let result = unload.map_or(status::OK, |unload| unsafe { unload() });
                 drop(library);
                 return host.send(&FromHelper::Unloaded {
                     result,
