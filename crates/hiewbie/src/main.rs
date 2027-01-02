@@ -144,6 +144,7 @@ Options:
                       these options, and --json prints a schema v1 report:
           --anchor L:R  These offsets of both files belong together (hex, or decimal
                        with suffix t); can be used several times
+          --align      Find inserted and removed bytes and set the anchors behind them
       --replay-commands SCRIPT FILE  Replay semantic commands in memory
       --macro SCRIPT  Replay a portable JSON macro when opening a file
       --replay-offset OFFSET  Start --macro or --replay-commands at this file offset

@@ -1724,6 +1724,7 @@ const COMPARE: &[Entry] = &[
         "Escape",
         "Return to the editor; Alt-D opens the comparison again",
     ),
+    Entry::Text("F10 finds inserted and removed bytes and sets the anchors itself."),
     Entry::Text("To pair bytes at other offsets, press F3, move each file, and press F4."),
 ];
 

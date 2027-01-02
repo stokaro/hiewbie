@@ -632,6 +632,7 @@ the offset of its cursor.
 | F3 `Unlink`, `Link` | Moves only the file with the cursor, or both together again |
 | F4 `Anchor` | Says that the bytes at both cursors belong together |
 | F8 `Forget` | Forgets all anchors |
+| F10 `Align` | Finds inserted and removed bytes and sets an anchor behind each place. Esc stops it |
 | F5 `Goto` | Goes to an offset of the file with the cursor |
 | F9 `Reread` | Reads both files again, for example after a build. The place and the anchors stay |
 | F2 `Export` | Writes all differences to a new JSON file |
@@ -644,9 +645,22 @@ there on both go together, and the extra bytes stand alone in front of it. Sever
 crosses older ones replaces them, because a byte has only one partner.
 
 F9 reads the upper file only without pending edits. Anchors that lie behind the new end of a file go away, and the
-message counts them. The comparison looks for no function or moved block by itself. The browser editor does not have it.
+message counts them. The browser editor does not have the comparison.
 
-`hiewbie --compare LEFT RIGHT` prints the differences without the editor. `--anchor L:R` sets an anchor and can be used
+F10 looks for blocks of the lower file in the upper one, lets each match grow as far as the bytes are equal, and keeps the
+longest chain of matches that goes forward in both files. Then it counts:
+
+```text
+2 new anchors: 32 bytes inserted, 40 removed, 3 changed, 1 place not clear
+```
+
+Your own anchors stay, and the new ones fit between them. A block that the lower file has twice, such as a run of zeros or a
+table of equal records, is no proof of a place and gets no anchor. Of two blocks that changed their places the longer
+one keeps its partner, and the other one counts as removed and inserted. A place is not clear when both files have other bytes
+of another length there. The smallest block is 16 bytes. It grows with a file of more than 8 MiB, so that the memory stays
+below 64 MiB. In a large file, equal bytes that are shorter than two blocks between two changes count as changed.
+
+`hiewbie --compare LEFT RIGHT` prints the differences without the editor. `--align` does the work of F10. `--anchor L:R` sets an anchor and can be used
 several times:
 
 ```console

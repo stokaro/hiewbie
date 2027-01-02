@@ -6,7 +6,11 @@
 //! partner are on one side only. Nothing here changes a file, and no step reads
 //! more than its budget.
 
+mod align;
+
 use std::ops::Range;
+
+pub use align::{AlignProgress, Aligned, AnchorSearch};
 
 use crate::{ByteSource, Document, Error, FileOffset, MAX_READ_BYTES};
 

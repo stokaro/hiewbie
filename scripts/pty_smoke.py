@@ -3510,6 +3510,10 @@ def compare_files(binary: Path, directory: Path) -> None:
         session.wait_for_screen("00000220 of 00001021  1 anchor", "the place was lost")
         session.send(F7, "Find the new byte")
         session.wait_for_screen("1 byte only below", "the new byte was not found")
+        session.send(F8, "Forget the anchor")
+        session.wait_for_screen("00001021  by offset", "the anchor is still there")
+        session.send(F10, "Find the insertion")
+        session.wait_for_screen("1 new anchor: 33 bytes inserted, 0 removed, 1 changed", "the insertion was not found")
         if right.read_bytes() != bytes(after) + b"\x77":
             session.fail("the comparison changed the new file")
         session.send(ESC, "Return to the editor")
