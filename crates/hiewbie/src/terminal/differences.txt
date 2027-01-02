@@ -30,6 +30,7 @@ WIDE-09	Hex	The native Inspector starts on. Set layout.inspector to false to sta
 CRY-01	Hex	A Crypt program can have comments and empty lines.	You can read a stored program later.
 CLIP-01	Hex	Paste writes all bytes of a hex text or nothing, and says what is not clear. HIEW skips unknown characters and joins the other digits.	No wrong byte gets in unnoticed.
 CLIP-02	Hex	Ctrl+Insert copies a marked block as hex digits, which Hex edit pastes back. HIEW has no such key.	Bytes go to another file or program without a file between.
+CLIP-03	Hex	Shift+F5 pastes the bytes of a hex dump, and Shift+F6 numbers of 1 to 8 bytes. HIEW has no such keys.	A window shows the bytes and their place before Enter writes them.
 HEX-01	Hex	Page Up and Page Down keep the column and digit in F3 edit. HIEW 8.63 ignores both keys there.	You can edit distant bytes in one transaction and return from a final page of one byte.
 HDR-31	Hex	Shift+F9 on a table of pointers also shows what each pointer leads to. HIEW shows the address only.	You do not have to visit each target.
 PATCH-02	Hex	F5 in the list of changes (Ctrl+U) keeps changes as named groups, which go on and off. HIEW has no such list.	You can compare two experiments without making them again.

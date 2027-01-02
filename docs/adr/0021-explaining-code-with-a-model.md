@@ -1,6 +1,6 @@
 # 0021. Explaining code with a model
 
-**Status: Proposed for [#261](https://github.com/stokaro/hiewbie/issues/261).** The owner has not decided yet.
+**Status: Proposed for [#261](https://github.com/stokaro/hiewbie/issues/261).** The owner deferred the decision on 2027-01-02.
 
 ## Problem
 

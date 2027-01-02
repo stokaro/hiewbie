@@ -302,13 +302,14 @@ fn a_dump_is_reviewed_before_its_bytes_are_written() {
         " Paste hex dump ",
         "Layout   hexdump -C",
         "Rows     1 from address 00000100",
-        "Bytes    DE AD BE EF",
+        "Bytes    00000100  DE AD BE EF",
         "Place    4 bytes at 00000001 to 00000004",
         "Enter writes the bytes, Esc cancels",
     ] {
         assert!(window.contains(line), "{line}\n{window}");
     }
     assert!(!window.contains("grows"), "{window}");
+    assert_eq!(color_of(&mut app, "Layout"), (Color::Blue, Color::Cyan));
     assert_eq!(bytes(&mut app), source);
     key(&mut app, KeyCode::Esc);
     assert!(app.dialog.is_none() && !app.editor.document().is_dirty());
@@ -332,6 +333,23 @@ fn a_dump_is_reviewed_before_its_bytes_are_written() {
     assert!(matches!(app.dialog, Some(Dialog::PasteReview(_))));
 }
 
+const REFUSED: (Color, Color) = (Color::LightYellow, Color::Red);
+
+/// The colors of the first place on the screen that has this text.
+fn color_of(app: &mut Ui<MemorySource>, text: &str) -> (Color, Color) {
+    let buffer = screen_cells(app, 80, 25);
+    for y in 0..25 {
+        let row: Vec<&str> = (0..80).map(|x| buffer[(x, y)].symbol()).collect();
+        for x in 0..80 {
+            if row[x..].concat().starts_with(text) {
+                let cell = &buffer[(x as u16, y)];
+                return (cell.fg, cell.bg);
+            }
+        }
+    }
+    panic!("{text} is not on the screen");
+}
+
 /// One Ctrl+Z.
 fn ui_undo(app: &mut Ui<MemorySource>) {
     app.key(KeyEvent::new(KeyCode::Char('z'), KeyModifiers::CONTROL));
@@ -345,6 +363,11 @@ fn a_dump_that_does_not_fit_names_its_line_and_changes_nothing() {
     open_review(&mut app, false, &format!("{DUMP}00000200  00\n"));
     let window = screen(&mut app, 80, 25);
     assert!(window.contains("Nothing to paste:"), "{window}");
+    assert!(window.contains("═ Esc cancels ═"), "{window}");
+    assert!(!window.contains("Enter writes"), "{window}");
+    for text in ["Nothing to paste:", "Paste hex dump", "line 3:"] {
+        assert_eq!(color_of(&mut app, text), REFUSED, "{text}");
+    }
     assert!(
         window.contains("line 3: not a row of hiewbie, HIEW, xxd or hexdump -C"),
         "{window}"
@@ -386,7 +409,9 @@ fn numbers_take_their_size_and_byte_order_from_the_window() {
         "Digits   hexadecimal without 0x",
         "Numbers  4",
         "0000DEAD -> AD DE 00 00",
+        "00000003 -> 03 00 00 00",
         "Place    16 bytes at 00000000 to 0000000F, the file grows by 8",
+        "═ Enter writes the bytes, Esc cancels ═",
         "2Size",
         "3Order",
         "4Digits",
@@ -399,6 +424,13 @@ fn numbers_take_their_size_and_byte_order_from_the_window() {
     key(&mut app, KeyCode::F(2));
     let window = screen(&mut app, 80, 25);
     assert!(window.contains("0xDEAD does not fit 1 byte"), "{window}");
+    // The choice that the function keys change stays on the screen.
+    assert!(window.contains("Size     1 byte "), "{window}");
+    assert!(
+        window.contains("Digits   hexadecimal without 0x"),
+        "{window}"
+    );
+    assert_eq!(color_of(&mut app, "Size     1 byte"), REFUSED);
     key(&mut app, KeyCode::Enter);
     assert_eq!(bytes(&mut app), source);
     key(&mut app, KeyCode::F(2));
@@ -436,4 +468,58 @@ fn a_reviewed_paste_past_the_end_grows_the_file_and_undo_takes_all_back() {
     assert_eq!(bytes(&mut app), [1, 0x0A, 0x0B, 0x0C, 0x0D]);
     ui_undo(&mut app);
     assert_eq!(bytes(&mut app), [1, 2]);
+}
+
+#[test]
+fn a_long_paste_scrolls_between_its_labels() {
+    let mut app = ui(&[0; 8]);
+    key(&mut app, KeyCode::F(3));
+    let numbers: Vec<String> = (0..100).map(|number| format!("0x{number:X}")).collect();
+    open_review(&mut app, true, &numbers.join(", "));
+    let labels = [
+        "Size     4 bytes",
+        "Digits   ",
+        "Numbers  100",
+        "Place    400 bytes",
+    ];
+    for (pressed, first, hidden, more) in [
+        (None, "00000000 ->", "00000063 ->", true),
+        (Some(KeyCode::Down), "00000001 ->", "00000000 ->", true),
+        (Some(KeyCode::End), "00000063 ->", "00000001 ->", false),
+        (Some(KeyCode::Down), "00000063 ->", "00000001 ->", false),
+        (Some(KeyCode::Home), "00000000 ->", "00000063 ->", true),
+    ] {
+        if let Some(pressed) = pressed {
+            key(&mut app, pressed);
+        }
+        let window = screen(&mut app, 80, 25);
+        assert!(window.contains(first), "{pressed:?}\n{window}");
+        assert!(!window.contains(hidden), "{pressed:?}\n{window}");
+        assert_eq!(window.contains('…'), more, "{pressed:?}\n{window}");
+        for label in labels {
+            assert!(window.contains(label), "{pressed:?}: {label}\n{window}");
+        }
+    }
+    // Enter writes all numbers, also those outside the window.
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(bytes(&mut app).len(), 400);
+
+    // Every row of a dump has its address, and the label stays on the first one.
+    let dump: String = (0..40_u32)
+        .map(|row| {
+            format!(
+                "{:08x}: 0011 2233 4455 6677 8899 aabb ccdd eeff\n",
+                row * 16
+            )
+        })
+        .collect();
+    open_review(&mut app, false, &dump);
+    key(&mut app, KeyCode::PageDown);
+    let window = screen(&mut app, 80, 25);
+    assert!(
+        window.contains("Rows     40 from address 00000000"),
+        "{window}"
+    );
+    assert!(!window.contains("Bytes    00000000"), "{window}");
+    assert!(window.contains("Bytes    000000"), "{window}");
 }

@@ -1,6 +1,6 @@
 # 0022. Detect It Easy
 
-**Status: Proposed for [#258](https://github.com/stokaro/hiewbie/issues/258).** The owner has not decided yet.
+**Status: Proposed for [#258](https://github.com/stokaro/hiewbie/issues/258).** The owner deferred the decision on 2027-01-02.
 
 ## Problem
 

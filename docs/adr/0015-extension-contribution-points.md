@@ -645,8 +645,8 @@ as `code=hiewbie.arm:armv4t` of the `gba` plugin. The names are those of `--arch
 `--arm-revision`. The version holds for ARM and for Thumb code while the map applies, and
 a user who chooses another one in Ctrl+A or with `--arm-revision` overrides it. A plugin for a
 file format then needs no second decoder of an instruction set that the editor knows, and
-its rows have all that the rows of the editor have. **This form is proposed for
-[#1523](https://github.com/stokaro/hiewbie/issues/1523), and the owner has not decided yet.**
+its rows have all that the rows of the editor have. The owner approved
+this form on 2027-01-02 for [#1523](https://github.com/stokaro/hiewbie/issues/1523).
 The alternative was to let a contributed decoder read the document, which keeps two decoders
 with the same bugs to fix. The version of the point stays 2, because a map without the form
 means what it did.

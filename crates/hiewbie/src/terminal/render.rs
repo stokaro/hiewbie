@@ -2474,13 +2474,25 @@ pub(super) fn list_surface_layout<'a>(
     title: Line<'a>,
     footer: Line<'a>,
 ) -> DialogSurface {
+    two_title_surface(frame, area, surface, title, footer, HEADER)
+}
+
+/// The frame of a list in another color, such as red for an error.
+pub(super) fn two_title_surface<'a>(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    surface: Rect,
+    title: Line<'a>,
+    footer: Line<'a>,
+    style: Style,
+) -> DialogSurface {
     let available = Rect::new(area.x, area.y, area.width, area.height.saturating_sub(1));
     let mut surface = draw_dialog_at(
         frame,
         available,
         surface.intersection(available),
         title,
-        HEADER,
+        style,
         DialogFrame::DimTwoTitles(footer),
     );
     surface.content = surface.content.inner(Margin::new(1, 0));
