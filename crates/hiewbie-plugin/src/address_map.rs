@@ -29,6 +29,7 @@ use hiewbie_core::address_map::{
     MAX_MAP_RANGES, MAX_MAP_SLOTS, MAX_MAP_VECTORS, MapBank, MapCpu, MapMirror, MapNote, MapRange,
     MapRequest, MapSlot, MapVector, RangeAccess, check_map,
 };
+use hiewbie_core::instructions::DecodeMode;
 
 use crate::{Access, DocumentInfo, MAX_MAP_FUEL, MAX_RUN_TIME, MapCall, Plugin, Reader, Rejection};
 
@@ -233,10 +234,15 @@ pub(crate) fn parse_map_reply(
             }
             "C" if rest == "-" => map.cpu = MapCpu::Other,
             "C" => {
-                let decoder = request
+                let code = request
                     .space
                     .code
                     .ok_or(Rejection::Mapped("a C record needs a code= line"))?;
+                let DecodeMode::Contributed(decoder) = code.mode else {
+                    return Err(Rejection::Mapped(
+                        "a C record names a profile of the plugin, and the code= line a decoder of the editor",
+                    ));
+                };
                 map.cpu = decoder
                     .profile(rest)
                     .map(MapCpu::Profile)

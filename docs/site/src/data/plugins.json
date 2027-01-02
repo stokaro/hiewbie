@@ -2070,10 +2070,6 @@
    "more": "adr/0015-extension-contribution-points.md#instruction-modes",
    "usedBy": [
     {
-     "id": "gba",
-     "path": "plugins/gba"
-    },
-    {
      "id": "mips",
      "path": "plugins/mips"
     }

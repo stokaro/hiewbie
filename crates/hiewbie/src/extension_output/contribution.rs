@@ -140,7 +140,7 @@ impl Point {
                 "--cpu",
                 "--endian",
             ],
-            Self::AddressMap(_) => &["--offset", "--address", "--bank"],
+            Self::AddressMap(_) => &["--offset", "--entry", "--address", "--count", "--bank"],
             Self::FormatView => &[
                 "--offset",
                 "--entry",
@@ -1516,6 +1516,32 @@ struct MapRecords {
     contribution: PointRow,
     address_bits: u8,
     address_map: MapRow,
+    /// What Code shows with `--count`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    code: Option<MapCodeRows>,
+}
+
+/// Rows of Code with the decoder that the map names.
+#[derive(Serialize)]
+struct MapCodeRows {
+    decoder: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    arm_revision: Option<String>,
+    rows: Vec<MapCodeRow>,
+}
+
+#[derive(Serialize)]
+struct MapCodeRow {
+    offset: String,
+    /// Without one for bytes outside the map.
+    address: Option<String>,
+    bytes: String,
+    text: String,
+    /// The address that a branch or a call leads to.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    target: Option<String>,
+    #[serde(skip)]
+    values: (u64, Option<u64>, Option<u64>),
 }
 
 #[derive(Serialize)]
@@ -1680,7 +1706,17 @@ fn map(
             .map(|profile| profile.title.clone()),
         MapCpu::Default | MapCpu::Other => None,
     };
+    let code = match contribution.count {
+        Some(count) => {
+            if let Some(reason) = address.as_ref().and_then(|found| found.reason.clone()) {
+                return Err(reason);
+            }
+            Some(map_code(editor, module, count)?)
+        }
+        None => None,
+    };
     Ok(MapRecords {
+        code,
         contribution: PointRow::new(
             ContributionPoint::AddressMap,
             space.name.to_string(),
@@ -1741,6 +1777,65 @@ fn map(
         },
     })
 }
+
+/// The rows of Code from the cursor on, as the editor shows them with the map.
+fn map_code(
+    editor: &mut Editor<FileSource>,
+    module: &Module<'_>,
+    count: usize,
+) -> Result<MapCodeRows, String> {
+    let decoders = PluginDecoders::new([Arc::clone(module.plugin)], monotonic)
+        .map(|decoders| Arc::new(decoders) as Arc<dyn Decoders>);
+    editor.set_decoders(decoders);
+    editor.refresh_analysis();
+    let context = editor.decode_context();
+    let (Some(mode), true) = (
+        context.mode,
+        editor
+            .address_map()
+            .is_some_and(|(space, _)| space.code.is_some()),
+    ) else {
+        return Err(format!(
+            "--count needs a map with a code= line; the one of {} names no decoder",
+            module.manifest.name
+        ));
+    };
+    let mut rows = Vec::new();
+    let (mut at, length) = (editor.cursor(), editor.document().len());
+    while rows.len() < count && at.get() < length {
+        let part = editor
+            .code_viewport(at, (count - rows.len()).min(MAP_CODE_ROWS))
+            .map_err(|error| error.to_string())?;
+        let Some(last) = part.last() else { break };
+        let next = last.offset.get() + last.instruction.length.max(1) as u64;
+        rows.extend(part.iter().map(|row| {
+            let address = row.mapped.then(|| row.instruction.address.get());
+            let target = row.branch_target().map(|target| target.address.get());
+            MapCodeRow {
+                offset: decimal(row.offset.get()),
+                address: address.map(decimal),
+                bytes: row
+                    .instruction
+                    .bytes()
+                    .iter()
+                    .map(|byte| format!("{byte:02X}"))
+                    .collect(),
+                text: row.linked_text().into_owned(),
+                target: target.map(decimal),
+                values: (row.offset.get(), address, target),
+            }
+        }));
+        at = FileOffset::new(next);
+    }
+    Ok(MapCodeRows {
+        decoder: mode.to_string(),
+        arm_revision: context.arm_revision.map(|revision| revision.to_string()),
+        rows,
+    })
+}
+
+/// The rows of one call to the decoder.
+const MAP_CODE_ROWS: usize = 32;
 
 impl MapRecords {
     fn write(&self, output: &mut impl Write) -> io::Result<()> {
@@ -1854,6 +1949,27 @@ impl MapRecords {
                     escaped_text(reason.as_deref().unwrap_or_default())
                 )?,
             }
+        }
+        let Some(code) = &self.code else {
+            return Ok(());
+        };
+        write!(output, "Code with {}", code.decoder)?;
+        if let Some(revision) = &code.arm_revision {
+            write!(output, " {revision}")?;
+        }
+        writeln!(output, " ({}):", code.rows.len())?;
+        for row in &code.rows {
+            let (offset, address, target) = row.values;
+            write!(output, "  FO {offset:016X} ")?;
+            match address {
+                Some(address) => write!(output, "{address:0digits$X}")?,
+                None => write!(output, "{:digits$}", "-")?,
+            }
+            write!(output, "  {:<8}  {}", row.bytes, escaped_text(&row.text))?;
+            if let Some(target) = target {
+                write!(output, "  -> {target:0digits$X}")?;
+            }
+            writeln!(output)?;
         }
         Ok(())
     }
@@ -2144,11 +2260,11 @@ mod tests {
                 "{error}"
             );
         }
-        assert!(
-            Point::AddressMap(None)
-                .check_options(&[("--entry", true)])
-                .is_err()
-        );
+        let map = Point::AddressMap(None);
+        for flag in ["--entry", "--count", "--address"] {
+            assert!(map.check_options(&[(flag, true)]).is_ok(), "{flag}");
+        }
+        assert!(map.check_options(&[("--references", true)]).is_err());
         assert!(
             Point::FormatView
                 .check_options(&[("--extension-key", true), ("--bank", true)])

@@ -476,7 +476,10 @@ impl<S: ByteSource> Ui<S> {
                 "ARM revision",
                 self.editor
                     .arm_revision_override()
-                    .map_or_else(|| "any".to_owned(), |revision| revision.to_string()),
+                    .map(|revision| revision.to_string())
+                    // The map of an extension can name the version.
+                    .or_else(|| context.arm_revision.map(|known| format!("auto, {known}")))
+                    .unwrap_or_else(|| "any".to_owned()),
             ),
             setting("CPU", cpu),
         ];

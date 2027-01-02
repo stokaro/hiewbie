@@ -6,15 +6,15 @@ use std::sync::{Arc, Mutex};
 
 use crate::address_map::{
     AddressMap, AddressMaps, BankSelection, ContributedAddressSpace, DocumentReader, MapBank,
-    MapChoice, MapCpu, MapMirror, MapRange, MapRequest, MapSlot, MapVector, RangeAccess,
+    MapChoice, MapCode, MapCpu, MapMirror, MapRange, MapRequest, MapSlot, MapVector, RangeAccess,
 };
 use crate::extensions::Signature;
 use crate::format_view::{ContributedFormatView, ViewChoice};
 use crate::formats::VirtualAddress;
 use crate::instructions::{
-    ContributedArchitecture, ContributedInstruction, ContributedName, ContributedProfile,
-    ContributedStatus, CpuProfile, DecodeMode, DecodeRequest, Decoders, MachineBinding,
-    MachineFormat, StaticTarget, TargetKind,
+    ArmRevision, ContributedArchitecture, ContributedInstruction, ContributedName,
+    ContributedProfile, ContributedStatus, CpuProfile, DecodeMode, DecodeRequest, Decoders,
+    MachineBinding, MachineFormat, StaticTarget, TargetKind,
 };
 use crate::isa_images;
 use crate::{
@@ -836,7 +836,7 @@ fn built_in_formats_and_raw_settings_keep_their_mapping_until_a_map_is_chosen() 
 fn toy_with_processors() -> (Arc<Toy>, Arc<ToyCpu>) {
     let mut toy = Toy::new(Behavior::NamesCpu);
     let spaces = &mut Arc::get_mut(&mut toy).unwrap().spaces;
-    spaces[0].code = Some(architecture("toy.6502"));
+    spaces[0].code = Some(MapCode::contributed(architecture("toy.6502")));
     let mut processor = ToyCpu::new();
     let architectures = &mut Arc::get_mut(&mut processor).unwrap().0;
     architectures[0].profiles = ["nmos", "cmos"]
@@ -904,6 +904,40 @@ fn a_map_names_the_processor_of_its_decoder() {
         .dispatch(Command::SetDecodeMode(Some(cpu())))
         .unwrap();
     assert_eq!(state(&editor), (Some(cpu()), None, None));
+}
+
+#[test]
+fn a_map_names_a_decoder_of_the_editor_and_its_version_of_arm() {
+    let mut toy = Toy::new(Behavior::Map);
+    let spaces = &mut Arc::get_mut(&mut toy).unwrap().spaces;
+    spaces[0].code = Some(MapCode::parse_built_in("arm:armv4t").unwrap());
+    let mut editor = editor(&toy);
+    let state = |editor: &Editor<MemorySource>| {
+        let context = editor.decode_context();
+        (context.mode, context.arm_revision)
+    };
+    let (arm, thumb) = (Some(DecodeMode::Arm), Some(DecodeMode::Thumb));
+    let (v4, v7) = (Some(ArmRevision::V4T), Some(ArmRevision::V7));
+    assert_eq!(state(&editor), (arm, v4));
+    assert_eq!(editor.arm_revision_override(), None);
+    // The other state has the same version, and the user can choose another one.
+    for (command, expected) in [
+        (Command::SetDecodeMode(thumb), (thumb, v4)),
+        (Command::SetArmRevision(v7), (thumb, v7)),
+        (Command::SetDecodeMode(None), (arm, v7)),
+        (Command::SetArmRevision(None), (arm, v4)),
+        (
+            Command::SetDecodeMode(Some(DecodeMode::X86_32)),
+            (Some(DecodeMode::X86_32), None),
+        ),
+        (Command::SetDecodeMode(thumb), (thumb, v4)),
+        // Without the map the file says nothing about the version.
+        (Command::SetAddressMap(MapChoice::Off), (thumb, None)),
+    ] {
+        editor.dispatch(command).unwrap();
+        editor.refresh_analysis();
+        assert_eq!(state(&editor), expected, "{command:?}");
+    }
 }
 
 #[test]

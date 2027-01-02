@@ -2798,26 +2798,25 @@ offsets, and decodes it as ARMv5 after Shift+F1 ([ARM-06](#arm-06)). Hiewbie sho
 in the title and the addresses of the cartridge from 08000000h, as [MAP-02](#map-02)
 decided for a file with an address map.
 
-- Code has the rows of the built-in ARM and Thumb decoder with ARMv4T
-  ([ARM-01](#arm-01) to [ARM-06](#arm-06)), with the mark `#UD` in front of
-  `requires ARMv5T` as in every plugin ([DEC-17](#dec-17)).
-  [`the_rows_read_like_those_of_the_built_in_armv4t_decoder`](../crates/hiewbie/src/terminal/gba_tests.rs)
-  compares about 1,500 rows.
+- Code is the one of the built-in ARM and Thumb decoder with ARMv4T
+  ([ARM-01](#arm-01) to [ARM-06](#arm-06)). Until #1523 the plugin had decoders of its own.
+  [`armv4t_rows_have_the_text_of_objdump`](../crates/hiewbie/src/terminal/gba_tests.rs)
+  compares about 1,500 rows with GNU objdump.
 - The key of `bx pc` changes between Thumb and ARM code, and Backspace changes back. The
-  title shows `ARM` or `THUM`.
+  title shows `ARMv4T` or `THM v4T`.
 - F8 opens a gray window with the cartridge header, and F6 a cyan list of the two load
   addresses, in the forms of [EXT-01](#ext-01) and [NES-02](#nes-02). F4 goes to the
   header, F5 to the entry in the current mode, and Enter in the list gives the file the
   addresses of a cartridge or of a multiboot image. A `!` marks a wrong checksum. The
   window does not show the logo.
 
-The spelling and the keys are the same, with one exception: the destination of a branch
-outside the file has a dot in the built-in rows and none in the rows of a plugin. In a raw
-file with a base the built-in row also has a key for it, as in HIEW 8.63.
-
-One difference from [ARM-03](#arm-03) stays open and is not part of the approval: a
-literal load has the key of its address, but not the loaded value and the key behind it.
-The decoder interface gives a plugin no bytes outside the window that it decodes.
+**Pending**, for [#1523](https://github.com/stokaro/hiewbie/issues/1523): the rows now have all that the built-in
+rows have. A literal load shows the loaded value and a key for it, as
+[ARM-03](#arm-03) decided, F2 assembles ARMv4T, and the destination of a branch outside the file has a
+dot. The instructions of a later version say `unsupported: requires ARMv5T` without the mark `#UD`.
+`gba.arm` and `gba.thumb` are gone from Ctrl+A. A key whose target is already on the screen
+leaves the rows where they are, as in other ARM files, while the decoders of plugins put it
+on the first row.
 
 Without the plugin nothing changes. The
 [terminal tests](../crates/hiewbie/src/terminal/gba_tests.rs) check Code and both windows
@@ -3062,8 +3061,8 @@ these boards write, so users can compare both. The trade-offs: another file with
 E9h at offset 0 and 40h at offset 7, for example a DOS program that starts with a jump,
 gets the F8 window, and also addresses when its other fields fit an image.
 `analysis.set-address-map` and `analysis.set-format-view`, each with `none`, turn them off.
-As for the [`gba` plugin](#dec-22), a literal load has the key of its address, but not the
-loaded value and the key behind it.
+A literal load has the key of its address, but not the loaded value and the key behind it, because
+a decoder of a plugin gets no bytes outside the window that it decodes.
 
 The scope of this entry is the plugin. One rule of the
 [host](adr/0015-extension-contribution-points.md#address-map) that the change adds also
