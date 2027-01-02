@@ -7,6 +7,7 @@ use std::mem::discriminant;
 use std::sync::LazyLock;
 use std::time::Duration;
 
+use hiewbie_core::address_map::MapCode;
 use hiewbie_core::extension_screen::{
     MAX_KEY_LABEL_CHARS, MAX_LINE_CHARS, MAX_PROMPT_CHARS, MAX_SCREEN_MESSAGE_CHARS,
     MAX_SCREEN_WINDOWS, MAX_WINDOW_LINES, MAX_WINDOW_SIZE, PromptKind, ScreenAction,
@@ -14,9 +15,9 @@ use hiewbie_core::extension_screen::{
 };
 use hiewbie_core::extensions::{
     Action, ActionKey, AnalysisManifest, Argument, ArgumentKind, Artifact, ArtifactIdentity,
-    CommandPlacement, ContextEvent, Contribution, ContributionPoint, Descriptor, EditCapability,
-    Edited, Input, KeyMap, MAX_ACTIONS, MAX_ARGUMENTS, MAX_ORIGINS, MAX_PROGRAMS, MAX_SERVICES,
-    MAX_SIGNATURES, OutputKind, Service, Signature, is_printable, pack,
+    CodeDeclaration, CommandPlacement, ContextEvent, Contribution, ContributionPoint, Descriptor,
+    EditCapability, Edited, Input, KeyMap, MAX_ACTIONS, MAX_ARGUMENTS, MAX_ORIGINS, MAX_PROGRAMS,
+    MAX_SERVICES, MAX_SIGNATURES, OutputKind, Service, Signature, is_printable, pack,
 };
 use hiewbie_core::format_view::{MAX_PATCH_BYTES, MAX_PATCHES};
 use hiewbie_core::{FileOffset, LiteralReplacement, MAX_EDIT_BYTES, ViewMode};
@@ -350,7 +351,13 @@ fn manifest_text(manifest: &AnalysisManifest) -> String {
             "address-space={}:{}:{}",
             space.id, space.name, space.address_bits
         ));
-        lines.extend(space.code.iter().map(|decoder| format!("code={decoder}")));
+        lines.extend(space.code.iter().map(|code| match code {
+            CodeDeclaration::Decoder(decoder) => format!("code={decoder}"),
+            CodeDeclaration::BuiltIn(MapCode { mode, arm_revision }) => match arm_revision {
+                Some(revision) => format!("code=hiewbie.{mode}:{revision}"),
+                None => format!("code=hiewbie.{mode}"),
+            },
+        }));
         lines.extend(space.label.iter().map(|label| format!("label={label}")));
     }
     lines.extend(manifest.names.then(|| "reads=names".into()));

@@ -1,9 +1,4 @@
-use std::collections::BTreeSet;
-
-use hiewbie_decoder_guest::{Code, Instruction, Kind, Status};
-
 use crate::Source;
-use crate::decode::{arm, thumb};
 use crate::map;
 use crate::panel::{Key, Panel, View};
 
@@ -40,43 +35,10 @@ impl Source for Bytes {
     }
 }
 
-/// The A32 instructions of ARMv4T, with the flags and access of each. The shifts
-/// are operands.
-const ARM: &str = "and ands eor eors sub subs rsb rsbs add adds adc adcs sbc sbcs rsc rscs \
-    tst teq cmp cmn orr orrs mov movs bic bics mvn mvns adr \
-    mul muls mla mlas umull umulls umlal umlals smull smulls smlal smlals \
-    swp swpb ldr ldrb ldrt ldrbt ldrh ldrsb ldrsh str strb strt strbt strh \
-    ldm ldmda ldmdb ldmib stm stmda stmdb stmib push pop \
-    b bl bx mrs msr svc udf cdp mcr mrc ldc ldcl stc stcl";
-const THUMB: &str = "lsls lsrs asrs adds subs movs cmp ands eors adcs sbcs rors tst rsbs cmn \
-    orrs muls bics mvns add mov bx ldr ldrb ldrh ldrsb ldrsh str strb strh adr sub push pop \
-    ldm stmia udf svc b bl beq bne bhs blo bmi bpl bvs bvc bhi bls bge blt bgt ble";
-const CONDITIONS: &str = "eq ne hs lo mi pl vs vc hi ls ge lt gt le";
-
-type Decode = fn(&Code<'_>, &mut Instruction);
-
 const VIEW: View = View {
     rows: 25,
     selected: None,
 };
-
-fn one(decode: Decode, bytes: &[u8], address: u64) -> Instruction {
-    let mut out = Instruction::new();
-    let code = Code {
-        bytes,
-        before: &[],
-        previous: None,
-        address,
-        profile: None,
-        big_endian: false,
-    };
-    decode(&code, &mut out);
-    out
-}
-
-fn a32(word: u32, address: u64) -> Instruction {
-    one(arm, &word.to_le_bytes(), address)
-}
 
 fn screen(bytes: Vec<u8>, view: View) -> String {
     Panel::default().open(&mut Bytes::new(bytes), view)
@@ -84,199 +46,6 @@ fn screen(bytes: Vec<u8>, view: View) -> String {
 
 fn map_of(bytes: Vec<u8>, selected: Option<u64>) -> String {
     map::reply(&mut Bytes::new(bytes), selected)
-}
-
-#[test]
-fn every_instruction_has_the_text_of_the_table() {
-    let table = include_str!("../../../tests/fixtures/armv4t-decode.tsv");
-    let mut addresses = [ROM; 2];
-    let mut mnemonics = [BTreeSet::new(), BTreeSet::new()];
-    for line in table.lines().filter(|line| !line.starts_with('#')) {
-        let fields: Vec<&str> = line.split('\t').collect();
-        let [decoder, bytes, text] = fields[..] else {
-            panic!("{line}");
-        };
-        let state = usize::from(decoder == "thumb.-");
-        let bytes: Vec<u8> = (0..bytes.len() / 2)
-            .map(|at| u8::from_str_radix(&bytes[2 * at..2 * at + 2], 16).unwrap())
-            .collect();
-        let row = one([arm, thumb][state], &bytes, addresses[state]);
-        if text == "?" {
-            assert_eq!(row.status(), Status::Undefined, "{line}");
-        } else {
-            assert_eq!((row.text(), row.status()), (text, Status::Ok), "{line}");
-            mnemonics[state].insert(text.split(' ').next().unwrap());
-        }
-        assert_eq!(row.length(), bytes.len(), "{line}");
-        addresses[state] += bytes.len() as u64;
-    }
-    // The instruction set of the manual, without conditions.
-    let [mut arm, mut thumb] = mnemonics;
-    for name in ARM.split_whitespace() {
-        assert!(arm.remove(name), "{name}");
-    }
-    for name in THUMB.split_whitespace() {
-        assert!(thumb.remove(name), "{name}");
-    }
-    assert!(thumb.is_empty(), "{thumb:?}");
-    // What is left are nine instructions with the other 14 conditions.
-    for condition in CONDITIONS.split_whitespace() {
-        for name in ["b", "bl", "bx", "ldrb", "ldrh", "mov", "pop", "svc", "swp"] {
-            assert!(arm.remove(format!("{name}{condition}").as_str()));
-        }
-    }
-    assert!(arm.is_empty(), "{arm:?}");
-}
-
-#[test]
-fn only_a_known_address_is_a_target() {
-    for (word, address, targets) in [
-        (0xea00_002e_u32, ROM, vec![(Kind::Jump, ROM + 0xc0)]),
-        (0x0a00_002e, ROM, vec![(Kind::Branch, ROM + 0xc0)]),
-        (0xebff_fffe, ROM, vec![(Kind::Call, ROM)]),
-        // The address space has 32 bits.
-        (0xeaff_fffd, 0, vec![(Kind::Jump, 0xffff_fffc)]),
-        (0xe12f_ff1f, ROM, vec![(Kind::Jump, ROM + 8)]),
-        (0x112f_ff1f, ROM, vec![(Kind::Branch, ROM + 8)]),
-        (0xe28f_f004, ROM, vec![(Kind::Jump, ROM + 12)]),
-        (0xe3a0_f408, ROM, vec![(Kind::Jump, ROM)]),
-        (0xe59f_1010, ROM, vec![(Kind::Read, ROM + 0x18)]),
-        (0xe50f_1004, ROM, vec![(Kind::Write, ROM + 4)]),
-        (0xe1df_10b4, ROM, vec![(Kind::Read, ROM + 12)]),
-        (0xe59f_f000, ROM, vec![(Kind::Vector, ROM + 8)]),
-        (0xe28f_0001, ROM, vec![(Kind::Read, ROM + 9)]),
-        // The register is not known.
-        (0xe12f_ff11, ROM, vec![]),
-        (0xe1a0_f00e, ROM, vec![]),
-        (0xe791_f102, ROM, vec![]),
-        (0xe79f_1002, ROM, vec![]),
-        (0xe49f_1004, ROM, vec![]),
-    ] {
-        assert_eq!(a32(word, address).targets(), targets, "{word:08x}");
-    }
-    for (halves, address, targets) in [
-        // An odd address keeps the editor in Thumb code.
-        (&[0xe7fe_u16][..], ROM, vec![(Kind::Jump, ROM + 1)]),
-        (&[0xd0fe], ROM, vec![(Kind::Branch, ROM + 1)]),
-        (&[0xf000, 0xf803], ROM, vec![(Kind::Call, ROM + 11)]),
-        (&[0xf7ff, 0xfffe], ROM, vec![(Kind::Call, ROM + 1)]),
-        // BX PC goes to A32 code at a multiple of 4.
-        (&[0x4778], ROM, vec![(Kind::Jump, ROM + 4)]),
-        (&[0x4778], ROM + 2, vec![]),
-        // MOV to PC does not change the state.
-        (&[0x46ff], ROM, vec![(Kind::Jump, ROM + 5)]),
-        (&[0x4801], ROM + 2, vec![(Kind::Read, ROM + 8)]),
-        (&[0xa001], ROM, vec![(Kind::Read, ROM + 8)]),
-        (&[0x4770], ROM, vec![]),
-        (&[0x46f7], ROM, vec![]),
-        (&[0x9001], ROM, vec![]),
-    ] {
-        let bytes: Vec<u8> = halves.iter().flat_map(|half| half.to_le_bytes()).collect();
-        let row = one(thumb, &bytes, address);
-        assert_eq!(row.targets(), targets, "{halves:x?}");
-    }
-}
-
-#[test]
-fn a_cut_instruction_takes_the_bytes_that_are_left() {
-    let cut = |decode: Decode, bytes: &[u8]| {
-        let row = one(decode, bytes, ROM);
-        assert_eq!(
-            (row.status(), row.length(), row.text()),
-            (Status::Truncated, bytes.len(), "")
-        );
-    };
-    let branch = 0xea00_002e_u32.to_le_bytes();
-    for length in 1..4 {
-        cut(arm, &branch[..length]);
-    }
-    cut(thumb, &[0x12]);
-    // The first half of BL needs the second one.
-    cut(thumb, &[0, 0xf0]);
-    cut(thumb, &[0, 0xf0, 3]);
-}
-
-#[test]
-fn half_of_a_call_is_no_instruction() {
-    for (bytes, reason) in [
-        (
-            &[0x00, 0xf0, 0xc0, 0x46][..],
-            "BL prefix without its suffix",
-        ),
-        (&[0x03, 0xf8], "BL suffix without its prefix"),
-    ] {
-        let row = one(thumb, bytes, ROM);
-        assert_eq!((row.status(), row.length()), (Status::Unknown, 2));
-        assert_eq!(row.text(), reason);
-    }
-}
-
-#[test]
-fn a_row_says_what_the_manual_leaves_open() {
-    for (word, text) in [
-        // Should-be bits, and a result that is also the first operand.
-        (0xe150_1001_u32, "cmp r0,r1 ; UNPREDICTABLE"),
-        (0xe329_001f, "msr CPSR_cf,#00000001F ; UNPREDICTABLE"),
-        (0xe000_0190, "mul r0,r0,r1 ; UNPREDICTABLE"),
-        (0xe082_1192, "umull r1,r2,r2,r1 ; UNPREDICTABLE"),
-        // The hint NOP of a later version.
-        (0xe320_f000, "msr CPSR,#0"),
-    ] {
-        let row = a32(word, ROM);
-        assert_eq!((row.text(), row.status()), (text, Status::Ok));
-    }
-}
-
-#[test]
-fn a_refused_encoding_has_its_reason() {
-    let operands = "unpredictable operands";
-    for (word, reason) in [
-        (0xe12f_ff33_u32, "requires ARMv5T"),
-        (0xe1c1_20d8, "requires ARMv5TE"),
-        (0xe12f_ff21, "requires ARMv5TEJ"),
-        (0xe6bf_0f31, "requires ARMv6"),
-        (0xe1d1_0f9f, "requires ARMv6K"),
-        (0xe301_0234, "requires ARMv6T2"),
-        (0xe710_f211, "requires ARMv7"),
-        (0xe191_0c9f, "requires ARMv8"),
-        // STL, STLB and STLH.
-        (0xe180_fc91, "requires ARMv8"),
-        (0xe1c0_fc91, "requires ARMv8"),
-        (0xe1e0_fc91, "requires ARMv8"),
-        (0xfa00_0000, "condition 1111 is unpredictable in ARMv4T"),
-        // An empty list, the base PC, writeback with the user registers, and
-        // PC as a factor.
-        (0xe890_0000, operands),
-        (0xe89f_0001, operands),
-        (0xe8f7_000e, operands),
-        (0xe000_0f91, operands),
-        (0xe4b1_1004, operands),
-        // The base that changes is the offset too: ldr r0,[r1],r1 and
-        // ldrh r0,[r1,r1]!
-        (0xe691_0001, operands),
-        (0xe1b1_00b1, operands),
-        (0xee01_0f01, "undefined CP15 operation"),
-        // No version has the parallel addition with the operation 5.
-        (0xe610_0fb0, ""),
-    ] {
-        let row = a32(word, ROM);
-        let found = (row.status(), row.length(), row.text());
-        assert_eq!(found, (Status::Undefined, 4, reason), "{word:08x}");
-    }
-    for (half, reason) in [
-        (0x4798_u16, "requires ARMv5T"),
-        (0x4608, "requires ARMv6"),
-        (0xb110, "requires ARMv6T2"),
-        (0xc000, operands),
-        (0x4701, operands),
-        (0xb600, ""),
-    ] {
-        let row = one(thumb, &half.to_le_bytes(), ROM);
-        let found = (row.status(), row.length(), row.text());
-        assert_eq!(found, (Status::Undefined, 2, reason), "{half:04x}");
-    }
-    let row = one(thumb, &0x4778_u16.to_le_bytes(), ROM + 2);
-    assert_eq!(row.text(), "BX PC needs a word-aligned address");
 }
 
 #[test]
@@ -349,6 +118,15 @@ fn the_header_shows_each_field_and_its_checks() {
     // The logo is not on the screen.
     assert!(!text.contains("0004"), "{text}");
 
+    // The entry goes back from PC, which is 8 bytes behind it.
+    for (entry, text) in [
+        ([0xfe, 0xff, 0xff, 0xea], "b 008000000"),
+        ([0xfd, 0xff, 0xff, 0xea], "b 007FFFFFC"),
+        ([0x2e, 0, 0, 0x0a], "no branch"),
+    ] {
+        bytes[..4].copy_from_slice(&entry);
+        assert!(screen(bytes.clone(), VIEW).contains(text), "{text}");
+    }
     bytes[0xbd] ^= 0xff;
     bytes[0xb2] = 0;
     let given = bytes[0xa0..0xbd]

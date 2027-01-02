@@ -578,7 +578,11 @@ impl Analysis {
 
     fn arm_revision_for(&self, mode: DecodeMode) -> Option<ArmRevision> {
         matches!(mode, DecodeMode::Arm | DecodeMode::Thumb)
-            .then_some(self.interpretation.arm_revision)
+            .then(|| {
+                self.interpretation
+                    .arm_revision
+                    .or_else(|| self.map_arm_revision(mode))
+            })
             .flatten()
     }
 
@@ -1582,7 +1586,7 @@ impl Analysis {
                 Machine::Thumb => Some(DecodeMode::Thumb),
                 Machine::Other(_) => self.machine_decoder().map(DecodeMode::Contributed),
             });
-        let mapped = self.map_decoder().map(DecodeMode::Contributed);
+        let mapped = self.map_code().map(|code| code.mode);
         self.symbol_mode.or(mapped).or(inferred).or_else(|| {
             self.automatic_raw().then(|| {
                 self.raw_detected

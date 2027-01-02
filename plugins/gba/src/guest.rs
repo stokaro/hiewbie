@@ -2,10 +2,8 @@
 
 use std::cell::RefCell;
 
-use hiewbie_decoder_guest::{Call, MAX_OUTPUT};
-
 use crate::panel::{Key, Panel, View};
-use crate::{Source, decode, map};
+use crate::{Source, map};
 
 #[link(wasm_import_module = "hiewbie")]
 unsafe extern "C" {
@@ -17,8 +15,6 @@ unsafe extern "C" {
 const ABI: i32 = 2;
 const CONTEXT_ROWS: i32 = 8;
 const CONTEXT_BANK: i32 = 16;
-/// The place of `decoder=thumb` in the manifest.
-const THUMB: i32 = 1;
 
 #[derive(Default)]
 struct Guest {
@@ -94,6 +90,7 @@ pub extern "C" fn hiewbie_output() -> *const u8 {
     with(|guest| guest.output.as_ptr())
 }
 
+/// Every module has this export, and no screen here asks for a text.
 #[unsafe(no_mangle)]
 pub extern "C" fn hiewbie_input(len: i32) -> *mut u8 {
     with(|guest| {
@@ -113,35 +110,6 @@ pub extern "C" fn hiewbie_map(_len: i64) -> i32 {
     with(|guest| {
         let reply = map::reply(&mut Document, selected());
         guest.answer(reply)
-    })
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn hiewbie_decode(
-    length: i32,
-    address: i64,
-    count: i32,
-    decoder: i32,
-    profile: i32,
-    before: i32,
-    order: i32,
-) -> i32 {
-    with(|guest| {
-        let call = Call {
-            length,
-            address,
-            count,
-            profile,
-            before,
-            order,
-        };
-        let decode = if decoder == THUMB {
-            decode::thumb
-        } else {
-            decode::arm
-        };
-        guest.output = vec![0; MAX_OUTPUT];
-        hiewbie_decoder_guest::reply(&guest.input, call, &mut guest.output, decode)
     })
 }
 

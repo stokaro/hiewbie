@@ -637,7 +637,21 @@ it. Two optional lines may follow it, in this order, such as `code=2a03` and
 the same manifest: Code uses that decoder while the map applies and the user
 chose no architecture. `label=<text>` has 1 to 3 printable ASCII characters,
 which the title shows in Hex as the format name while the map applies, in the
-place where HIEW shows `PE`. The map reads the document, so the manifest needs
+place where HIEW shows `PE`.
+
+`code=hiewbie.<decoder>` names a decoder of the editor in the same place, and
+`code=hiewbie.arm:<version>` or `code=hiewbie.thumb:<version>` its version of ARM, such
+as `code=hiewbie.arm:armv4t` of the `gba` plugin. The names are those of `--arch` and
+`--arm-revision`. The version holds for ARM and for Thumb code while the map applies, and
+a user who chooses another one in Ctrl+A or with `--arm-revision` overrides it. A plugin for a
+file format then needs no second decoder of an instruction set that the editor knows, and
+its rows have all that the rows of the editor have. **This form is proposed for
+[#1523](https://github.com/stokaro/hiewbie/issues/1523), and the owner has not decided yet.**
+The alternative was to let a contributed decoder read the document, which keeps two decoders
+with the same bugs to fix. The version of the point stays 2, because a map without the form
+means what it did.
+
+The map reads the document, so the manifest needs
 `input=document`. The space is `<plugin>.<id>` in `analysis.set-address-map`;
 the plugin's `format=` lines are its signatures for the automatic choice below.
 
@@ -682,7 +696,8 @@ gives the reason (`the map of banked-map has no range for this file`), and anoth
 plugin that recognizes the file gets its turn. The host calls the plugin again after the
 next edit. A trap, a limit or an invalid reply stops the map for the document instead.
 
-The `C` record (#989) needs a `code=` line and comes at most once. The header of a
+The `C` record (#989) needs a `code=` line and comes at most once. With a decoder of the editor
+only `C -` is possible, because a profile belongs to a `cpu=` line. The header of a
 firmware image can name the chip, and `hiewbie_profile` does not see such a header.
 `<profile>` is the id of a `cpu=` line of the `code=` decoder: Code uses it while it
 uses this decoder and the user chose no processor, and Ctrl+A shows it as `auto`.

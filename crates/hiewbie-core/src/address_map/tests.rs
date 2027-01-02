@@ -100,7 +100,10 @@ fn the_processor_of_a_map_belongs_to_its_decoder() {
         (None, MapCpu::Other, without),
         (None, profile("banked-map.6502.nmos"), without),
     ] {
-        let space = ContributedAddressSpace { code, ..space(16) };
+        let space = ContributedAddressSpace {
+            code: code.map(MapCode::contributed),
+            ..space(16)
+        };
         let request = MapRequest {
             space: &space,
             document_len: 0x3010,
@@ -108,6 +111,50 @@ fn the_processor_of_a_map_belongs_to_its_decoder() {
         };
         let map = AddressMap { cpu, ..toy() };
         assert_eq!(check_map(&request, &map), expected, "{code:?} {cpu:?}");
+    }
+}
+
+#[test]
+fn a_map_names_a_decoder_of_the_editor_with_its_version() {
+    let arm = |mode, arm_revision| Ok(MapCode { mode, arm_revision });
+    for (text, expected) in [
+        ("arm:armv4t", arm(DecodeMode::Arm, Some(ArmRevision::V4T))),
+        ("thumb:armv7", arm(DecodeMode::Thumb, Some(ArmRevision::V7))),
+        ("arm", arm(DecodeMode::Arm, None)),
+        ("x86-16", arm(DecodeMode::X86_16, None)),
+    ] {
+        assert_eq!(MapCode::parse_built_in(text), expected, "{text}");
+    }
+    for (text, expected) in [
+        ("", "after hiewbie. comes"),
+        ("x86", "after hiewbie. comes"),
+        ("arm64", "after hiewbie. comes"),
+        ("gba.arm", "after hiewbie. comes"),
+        ("arm:", "expected armv4t"),
+        ("arm:armv9", "expected armv4t"),
+        ("aarch64:armv8", "aarch64 has no version of ARM"),
+    ] {
+        let error = MapCode::parse_built_in(text).unwrap_err();
+        assert!(error.contains(expected), "{text}: {error}");
+    }
+    // A C record names a processor of the plugin, and a decoder of the editor has none.
+    let code = MapCode::parse_built_in("arm:armv4t").ok();
+    let space = ContributedAddressSpace { code, ..space(16) };
+    for (cpu, fits) in [
+        (MapCpu::Default, true),
+        (MapCpu::Other, true),
+        (
+            MapCpu::Profile(ContributedName::parse_profile("banked-map.6502.nmos").unwrap()),
+            false,
+        ),
+    ] {
+        let request = MapRequest {
+            space: &space,
+            document_len: 0x3010,
+            banks: &BankSelection::default(),
+        };
+        let map = AddressMap { cpu, ..toy() };
+        assert_eq!(check_map(&request, &map).is_ok(), fits, "{cpu:?}");
     }
 }
 

@@ -15,11 +15,11 @@ use std::sync::Arc;
 
 use super::{Analysis, analysis_error, check_target_offset};
 use crate::address_map::{
-    AddressMap, AddressMaps, BankSelection, ContributedAddressSpace, MapChoice, MapCpu, MapRequest,
-    Resolved, check_map,
+    AddressMap, AddressMaps, BankSelection, ContributedAddressSpace, MapChoice, MapCode, MapCpu,
+    MapRequest, Resolved, check_map,
 };
 use crate::formats::VirtualAddress;
-use crate::instructions::{ContributedName, CpuProfile, DecodeMode};
+use crate::instructions::{ArmRevision, ContributedName, CpuProfile, DecodeMode};
 use crate::{ByteSource, Document, DocumentRevision, Error, FileOffset};
 
 #[cfg(test)]
@@ -204,7 +204,7 @@ impl Analysis {
     }
 
     /// The decoder that the active map names for the code of the file.
-    pub(crate) fn map_decoder(&self) -> Option<ContributedName> {
+    pub(crate) fn map_code(&self) -> Option<MapCode> {
         self.active_map()
             .filter(|active| active.map.cpu != MapCpu::Other)
             .and_then(|active| active.space.code)
@@ -215,8 +215,15 @@ impl Analysis {
         let MapCpu::Profile(profile) = self.active_map()?.map.cpu else {
             return None;
         };
-        let decoder = self.map_decoder().map(DecodeMode::Contributed);
+        let decoder = self.map_code().map(|code| code.mode);
         (decoder == Some(mode)).then_some(CpuProfile::Contributed(profile))
+    }
+
+    /// The version of ARM that the active map names, for both states of it.
+    pub(crate) fn map_arm_revision(&self, mode: DecodeMode) -> Option<ArmRevision> {
+        matches!(mode, DecodeMode::Arm | DecodeMode::Thumb)
+            .then(|| self.map_code()?.arm_revision)
+            .flatten()
     }
 
     /// The space of the map that the interpretation asks for, or why it

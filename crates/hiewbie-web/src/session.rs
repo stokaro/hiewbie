@@ -7848,13 +7848,13 @@ mod tests {
             Command::BeginEdit,
             "[000000104]",
             "r2,0000000FD",
-            "b .08001000",
+            "b .008001000",
         );
         check(
             Command::DiscardEdit,
             "[008000104]",
             "r2,0080000FD",
-            "b 008001000",
+            "b .008001000",
         );
     }
 
@@ -7989,11 +7989,11 @@ mod tests {
             });
             session.frame()
         };
-        let choose = ("analysis.set-architecture", r#""mode":"gba.thumb""#);
-        assert!(named(&mut session, choose.0, choose.1).request_failed);
+        let choose = ("analysis.set-architecture", r#""mode":"thumb""#);
         session.register_extension(GBA);
 
-        // The map gives the address and the decoder of the entry branch.
+        // The map gives the address and the decoder of the entry branch, which is
+        // the one of the editor for ARMv4T.
         let frame = goto(&mut session, ".8000000");
         assert!(!frame.request_failed, "{}", frame.status);
         request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
