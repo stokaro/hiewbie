@@ -1,12 +1,12 @@
 use std::{
     io,
     path::PathBuf,
-    sync::atomic::{AtomicBool, Ordering},
+    sync::atomic::{AtomicBool, AtomicUsize, Ordering},
     time::{Duration, Instant},
 };
 
 use hiewbie::file::multi_search::{
-    DirectorySelection, FileSet, FileSetQuery, FileSetScan, ScanState,
+    DirectorySelection, FileSet, FileSetIssue, FileSetQuery, FileSetScan, ScanState,
 };
 use hiewbie_core::{
     InstructionSearchPart, InstructionSearchStep, SearchCase, SearchDirection, SearchRequest,
@@ -20,15 +20,17 @@ use ratatui::{
     widgets::Paragraph,
 };
 
+use super::list_window::{ListWindow, render_row, row_style, text_width};
 use super::modal_keys::{self, Bar, Binding};
-use super::render::{FOCUSED_ROW, PANEL, row, two_title_dialog};
+use super::render::{PANEL, row, two_title_dialog};
 use super::{
     Field, Help, HelpTopic, UiAction, escaped_text, is_control_char, unsafe_terminal_character,
 };
 use crate::settings::cursor::CaretMode;
 
 const INPUT_LIMIT: usize = 4096;
-const LIST_PAGE: usize = 9;
+/// The rows under the reviewed files for the query.
+const QUERY_ROWS: u16 = 2;
 
 #[derive(Clone, Copy, Default)]
 pub(super) enum Scope {
@@ -144,6 +146,9 @@ pub(super) struct Panel {
     focus: usize,
     selected: usize,
     horizontal: usize,
+    /// The rows of the last drawn list, which Page Up and Page Down turn. The
+    /// panel is `Sync`, so this is an atomic.
+    page: AtomicUsize,
     diagnostics: bool,
     stage: Stage,
     error: String,
@@ -168,6 +173,7 @@ impl Panel {
             focus: 0,
             selected: 0,
             horizontal: 0,
+            page: AtomicUsize::new(1),
             diagnostics: false,
             stage: Stage::Setup,
             error: String::new(),
@@ -381,6 +387,10 @@ impl Panel {
         }
     }
 
+    fn page(&self) -> usize {
+        self.page.load(Ordering::Relaxed)
+    }
+
     fn row_count(&self) -> usize {
         match &self.stage {
             Stage::Setup => 0,
@@ -521,9 +531,9 @@ impl Panel {
                 KeyCode::Up => self.selected = self.selected.saturating_sub(1),
                 KeyCode::PageDown => {
                     self.selected =
-                        (self.selected + LIST_PAGE).min(self.row_count().saturating_sub(1))
+                        (self.selected + self.page()).min(self.row_count().saturating_sub(1))
                 }
-                KeyCode::PageUp => self.selected = self.selected.saturating_sub(LIST_PAGE),
+                KeyCode::PageUp => self.selected = self.selected.saturating_sub(self.page()),
                 KeyCode::Left => self.horizontal = self.horizontal.saturating_sub(16),
                 KeyCode::Right => self.horizontal = (self.horizontal + 16).min(INPUT_LIMIT),
                 KeyCode::Home => self.selected = 0,
@@ -551,141 +561,71 @@ impl Panel {
         }
     }
 
-    pub(super) fn render(&self, frame: &mut Frame<'_>, area: Rect) {
-        let title = if matches!(self.scope, Scope::Current) {
-            " Replace in current file "
+    fn title(&self) -> &'static str {
+        if matches!(self.scope, Scope::Current) {
+            "Replace in current file"
         } else {
-            " Find in files "
-        };
+            "Find in files"
+        }
+    }
+
+    pub(super) fn render(&self, frame: &mut Frame<'_>, area: Rect) {
+        match &self.stage {
+            Stage::Setup => self.render_setup(frame, area),
+            Stage::Review(set, _) => self.render_review(frame, area, set),
+            Stage::Results(scan) => self.render_results(frame, area, scan),
+        }
+    }
+
+    fn render_setup(&self, frame: &mut Frame<'_>, area: Rect) {
         // Enter does not scan yet, it lists the files first.
         let keys = if self.has_input() {
             " 'Enter' = review the files "
         } else {
             ""
         };
+        let title = format!(" {} ", self.title());
         let keys = Line::from(keys).centered();
         let body = two_title_dialog(frame, area, 76, 15, title.into(), keys).content;
         let mut lines = Vec::new();
-        match &self.stage {
-            Stage::Setup if self.current.is_some() => {
-                lines.push(Line::raw("Preparing the current file"));
+        if self.current.is_some() {
+            lines.push(Line::raw("Preparing the current file"));
+        } else {
+            lines.push(Line::raw(format!(
+                "Source: {}    Pattern: {}    {:?}",
+                self.scope.label(),
+                self.encoding.label(),
+                self.direction
+            )));
+            lines.push(Line::raw(format!(
+                "{}Query: {}",
+                if self.focus == 0 { "> " } else { "  " },
+                escaped_text(&self.pattern.text())
+            )));
+            if matches!(self.scope, Scope::Directory) {
+                lines.push(Line::raw(format!(
+                    "{}Root: {}",
+                    if self.focus == 1 { "> " } else { "  " },
+                    escaped_text(&self.directory.text())
+                )));
+                lines.push(Line::raw(format!(
+                    "{}Mask: {}",
+                    if self.focus == 2 { "> " } else { "  " },
+                    escaped_text(&self.mask.text())
+                )));
+                lines.push(Line::raw(format!(
+                    "Hidden: {}   Recursive: {}",
+                    self.hidden, self.recursive
+                )));
             }
-            Stage::Setup => {
+            if matches!(self.encoding, Encoding::Instructions) {
                 lines.push(Line::raw(format!(
-                    "Source: {}    Pattern: {}    {:?}",
-                    self.scope.label(),
-                    self.encoding.label(),
-                    self.direction
+                    "Decoder: {} · Step: {:?}",
+                    self.decoder_name(),
+                    self.instruction_step
                 )));
-                lines.push(Line::raw(format!(
-                    "{}Query: {}",
-                    if self.focus == 0 { "> " } else { "  " },
-                    escaped_text(&self.pattern.text())
-                )));
-                if matches!(self.scope, Scope::Directory) {
-                    lines.push(Line::raw(format!(
-                        "{}Root: {}",
-                        if self.focus == 1 { "> " } else { "  " },
-                        escaped_text(&self.directory.text())
-                    )));
-                    lines.push(Line::raw(format!(
-                        "{}Mask: {}",
-                        if self.focus == 2 { "> " } else { "  " },
-                        escaped_text(&self.mask.text())
-                    )));
-                    lines.push(Line::raw(format!(
-                        "Hidden: {}   Recursive: {}",
-                        self.hidden, self.recursive
-                    )));
-                }
-                if matches!(self.encoding, Encoding::Instructions) {
-                    lines.push(Line::raw(format!(
-                        "Decoder: {} · Step: {:?}",
-                        self.instruction_mode
-                            .map_or_else(|| "Inferred".to_owned(), |mode| mode.to_string()),
-                        self.instruction_step
-                    )));
-                } else {
-                    lines.push(Line::raw(format!("Case: {:?}", self.case)));
-                }
-            }
-            Stage::Review(set, _) => {
-                lines.push(Line::raw(format!("{} files to scan", set.paths().len())));
-                lines.push(Line::raw(format!(
-                    "{} · {} · {:?} · {}",
-                    self.scope.label(),
-                    self.encoding.label(),
-                    self.direction,
-                    escaped_text(&self.pattern.text())
-                )));
-                if matches!(self.scope, Scope::Directory) {
-                    lines.push(Line::raw(format!(
-                        "Mask {} · hidden {} · recursive {}",
-                        escaped_text(&self.mask.text()),
-                        self.hidden,
-                        self.recursive
-                    )));
-                }
-                if matches!(self.encoding, Encoding::Instructions) {
-                    lines.push(Line::raw(format!(
-                        "{} · {:?} · first encoding per instruction",
-                        self.instruction_mode
-                            .map_or_else(|| "Inferred".to_owned(), |mode| mode.to_string()),
-                        self.instruction_step
-                    )));
-                } else {
-                    lines.push(Line::raw(format!("Case: {:?}", self.case)));
-                }
-                if self.diagnostics {
-                    self.append_list(
-                        &mut lines,
-                        set.issues().iter().map(|issue| {
-                            format!(
-                                "{} · {}",
-                                escaped_text(&issue.path.to_string_lossy()),
-                                escaped_text(&issue.message)
-                            )
-                        }),
-                    );
-                } else {
-                    self.append_list(
-                        &mut lines,
-                        set.paths()
-                            .map(|path| escaped_text(&path.to_string_lossy())),
-                    );
-                }
-            }
-            Stage::Results(scan) => {
-                let (done, total) = scan.progress();
-                lines.push(Line::raw(format!(
-                    "{:?}: {done}/{total} files · {} hits",
-                    scan.state(),
-                    scan.hits().len()
-                )));
-                if self.diagnostics {
-                    self.append_list(
-                        &mut lines,
-                        scan.issues().map(|issue| {
-                            format!(
-                                "{} · {}",
-                                escaped_text(&issue.path.to_string_lossy()),
-                                escaped_text(&issue.message)
-                            )
-                        }),
-                    );
-                } else {
-                    self.append_list(
-                        &mut lines,
-                        scan.rows().map(|(path, hit)| {
-                            format!(
-                                "{:016X} · {} bytes · {}",
-                                hit.offset.get(),
-                                hit.original.len(),
-                                escaped_text(&path.to_string_lossy())
-                            )
-                        }),
-                    );
-                }
+            } else {
+                lines.push(Line::raw(format!("Case: {:?}", self.case)));
             }
         }
         if !self.error.is_empty() {
@@ -709,17 +649,128 @@ impl Panel {
         }
     }
 
-    fn append_list(&self, lines: &mut Vec<Line<'static>>, rows: impl Iterator<Item = String>) {
-        let first = self.selected / LIST_PAGE * LIST_PAGE;
-        for (index, label) in rows.skip(first).take(LIST_PAGE).enumerate() {
-            let line = Line::raw(label.chars().skip(self.horizontal).collect::<String>());
-            lines.push(if first + index == self.selected {
-                line.style(FOCUSED_ROW)
-            } else {
-                line
-            });
+    fn decoder_name(&self) -> String {
+        self.instruction_mode
+            .map_or_else(|| "Inferred".to_owned(), |mode| mode.to_string())
+    }
+
+    /// The files of the set. The query is under the list.
+    fn render_review(&self, frame: &mut Frame<'_>, area: Rect, set: &FileSet) {
+        let window = ListWindow::new(area, text_width(area), QUERY_ROWS);
+        let mut state = vec![format!("{} files to scan", set.paths().len())];
+        if matches!(self.scope, Scope::Directory) {
+            state.extend([
+                format!("Mask {}", escaped_text(&self.mask.text())),
+                format!("hidden {}", self.hidden),
+                format!("recursive {}", self.recursive),
+            ]);
+        }
+        let (state, mut note) = window.state(state);
+        let options = if matches!(self.encoding, Encoding::Instructions) {
+            format!(
+                "{} · {:?} · first encoding per instruction",
+                self.decoder_name(),
+                self.instruction_step
+            )
+        } else {
+            format!("Case: {:?}", self.case)
+        };
+        note.insert(
+            0,
+            format!(
+                "{} · {} · {:?} · {options}",
+                self.scope.label(),
+                self.encoding.label(),
+                self.direction
+            ),
+        );
+        if !self.error.is_empty() {
+            note.insert(0, escaped_text(&self.error));
+        }
+        let title = Line::from(format!(" {} ", self.title())).centered();
+        let body = window
+            .render(frame, title, Line::from(state).centered())
+            .content;
+        if self.diagnostics {
+            self.render_rows(frame, body, set.issues().iter().map(issue_text));
+        } else {
+            let paths = set.paths();
+            self.render_rows(
+                frame,
+                body,
+                paths.map(|path| escaped_text(&path.to_string_lossy())),
+            );
+        }
+        // The query can be long, so it has a row of its own.
+        let query = escaped_text(&self.pattern.text());
+        window.notes(frame, &[note.join(" | "), query]);
+    }
+
+    fn render_results(&self, frame: &mut Frame<'_>, area: Rect, scan: &FileSetScan) {
+        let window = ListWindow::new(area, text_width(area), 1);
+        let (done, total) = scan.progress();
+        let (state, mut note) = window.state([
+            self.title().to_owned(),
+            format!(
+                "{:?}: {done}/{total} files · {} hits",
+                scan.state(),
+                scan.hits().len()
+            ),
+        ]);
+        // The columns scroll sideways with the rows.
+        let shifted = |at: usize| at.checked_sub(self.horizontal);
+        let labels: Vec<_> = if self.diagnostics {
+            vec![(1, "File · Problem")]
+        } else {
+            [(5, "Offset"), (18, "Bytes"), (24, "File")]
+                .into_iter()
+                .filter_map(|(at, label)| Some((shifted(at)?, label)))
+                .collect()
+        };
+        let body = window
+            .render(frame, window.columns(&labels), Line::from(state).centered())
+            .content;
+        if self.diagnostics {
+            self.render_rows(frame, body, scan.issues().map(issue_text));
+        } else {
+            self.render_rows(
+                frame,
+                body,
+                scan.rows().map(|(path, hit)| {
+                    format!(
+                        "{:016X} {:>6} {}",
+                        hit.offset.get(),
+                        hit.original.len(),
+                        escaped_text(&path.to_string_lossy())
+                    )
+                }),
+            );
+        }
+        if !self.error.is_empty() {
+            note.insert(0, escaped_text(&self.error));
+        }
+        window.note(frame, &note.join(" | "));
+    }
+
+    /// The page of rows with the selected one.
+    fn render_rows(&self, frame: &mut Frame<'_>, body: Rect, rows: impl Iterator<Item = String>) {
+        let page = usize::from(body.height).max(1);
+        self.page.store(page, Ordering::Relaxed);
+        let first = self.selected / page * page;
+        for (index, text) in rows.skip(first).take(page).enumerate() {
+            let text: String = text.chars().skip(self.horizontal).collect();
+            let style = row_style(first + index == self.selected);
+            render_row(frame, body, index, &text, style);
         }
     }
+}
+
+fn issue_text(issue: &FileSetIssue) -> String {
+    format!(
+        "{} · {}",
+        escaped_text(&issue.path.to_string_lossy()),
+        escaped_text(&issue.message)
+    )
 }
 
 pub(super) fn advance(

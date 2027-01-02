@@ -9,14 +9,21 @@ use hiewbie_core::{
 };
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use ratatui::layout::Rect;
-use ratatui::style::Color;
-use ratatui::widgets::{Paragraph, Wrap};
+use ratatui::layout::{Margin, Rect};
+use ratatui::text::Line;
+use ratatui::widgets::Paragraph;
 use serde_json::Map;
 
 use super::field::{History, TextField};
+use super::list_window::{
+    INACTIVE_ROW, ListWindow, ROW, child_width, first_row, render_row, text_width,
+};
 use super::modal_keys::{self, Binding};
-use super::render::{FOCUSED_ROW, PANEL, dialog_surface_layout, render_edit_field, row};
+use super::render::{
+    ACTIVE_SEARCH_FIELD, DialogSurface, FOCUSED_ROW, HEADER, PANEL, dialog_surface_layout,
+    list_surface_layout, popup, render_edit_field, row,
+};
+use super::symbol_info::wrap;
 use super::{Dialog, Help, HelpTopic, Ui, UiAction, escaped_text, is_control_char};
 use crate::settings::cursor::CaretMode;
 
@@ -54,6 +61,13 @@ impl CommandHistory {
 
 /// The rows below the list with the ID and the text of the selected command.
 const DESCRIPTION_ROWS: u16 = 2;
+
+/// Where the columns of a row start, after a name of up to 35 characters.
+const KEY_COLUMN: usize = 36;
+const ID_COLUMN: usize = 46;
+/// Where the fields start, after their labels.
+const FILTER_COLUMN: u16 = 7;
+const JSON_COLUMN: u16 = 5;
 
 pub(super) enum IndexReturn {
     Help(Help),
@@ -154,8 +168,14 @@ impl CommandIndex {
         .unwrap_or_default()
     }
 
-    /// The steps with the names, keys and arguments of their commands.
-    fn render_steps(&self, frame: &mut Frame<'_>, body: Rect, example: &CommandExample) {
+    /// The steps with the names, keys and arguments of their commands, in a
+    /// window over the list.
+    fn render_steps(
+        &self,
+        frame: &mut Frame<'_>,
+        area: Rect,
+        example: &CommandExample,
+    ) -> DialogSurface {
         let mut lines = vec![
             example.task.to_owned(),
             format!("Before: {}", example.needs),
@@ -167,9 +187,81 @@ impl CommandIndex {
             lines.push(format!("{} {name:<33} {key}", number + 1));
             lines.push(format!("  {} {}", step.id, step.arguments));
         }
+        let width = child_width(area);
+        let room = usize::from(width.saturating_sub(8)).max(1);
+        let lines: Vec<_> = lines.iter().flat_map(|line| wrap(line, room)).collect();
+        let surface = list_surface_layout(
+            frame,
+            area,
+            popup(area, width, lines.len() as u16 + 4),
+            Line::from(" Steps ").centered(),
+            Line::default(),
+        );
+        let body = surface.content;
+        for (line, text) in (0..body.height).zip(lines) {
+            frame.render_widget(Paragraph::new(text).style(HEADER), row(body, line));
+        }
+        surface
+    }
+
+    /// The prompt for the arguments over the list, as the prompts of HIEW: the
+    /// field and, below it, what the JSON object can have.
+    fn render_arguments(
+        &self,
+        frame: &mut Frame<'_>,
+        area: Rect,
+        field: &TextField,
+        info: &CommandInfo,
+    ) -> DialogSurface {
+        let width = child_width(area);
+        let room = usize::from(width.saturating_sub(8)).max(1);
+        let mut lines = Vec::new();
+        for argument in info.arguments {
+            let requirement = if argument.required {
+                "required"
+            } else {
+                "optional"
+            };
+            let kind = if argument.choices.is_empty() {
+                argument.kind.to_owned()
+            } else {
+                argument.choices.join(" / ")
+            };
+            let text = format!("{} ({requirement})  {kind}", argument.name);
+            lines.extend(wrap(&text, room));
+        }
+        // The reason stays visible when a small terminal has no room for both.
+        if let Some(error) = &self.error {
+            lines.splice(0..0, wrap(&escaped_text(error), room));
+        }
+        let surface = dialog_surface_layout(
+            frame,
+            area,
+            width,
+            lines.len() as u16 + 5,
+            Line::from(format!(" {} ", info.id)).centered(),
+            PANEL,
+        );
+        let body = surface.content.inner(Margin::new(1, 0));
+        if body.is_empty() {
+            return surface;
+        }
+        let line = row(body, 0);
+        frame.render_widget(Paragraph::new("JSON").style(PANEL), line);
+        if line.width > JSON_COLUMN {
+            render_edit_field(
+                frame,
+                Rect::new(line.x + JSON_COLUMN, line.y, line.width - JSON_COLUMN, 1),
+                &field.text(),
+                field.active_caret(),
+                ACTIVE_SEARCH_FIELD,
+                true,
+            );
+        }
         for (line, text) in (1..body.height).zip(lines) {
             frame.render_widget(Paragraph::new(text).style(PANEL), row(body, line));
         }
+        surface
     }
 
     fn active_field(&self) -> &TextField {
@@ -676,110 +768,105 @@ impl<S: ByteSource> Ui<S> {
         area: Rect,
         index: &CommandIndex,
     ) -> Rect {
-        let surface = dialog_surface_layout(frame, area, 76, 18, " Commands ", PANEL);
-        let body = surface.content;
-        if body.height < 4 {
-            return surface.close;
-        }
         let entries = index.entries(&self.extensions);
         let selected = entries.get(index.selected).copied();
-        let (label, field) = index
+        let window = ListWindow::new(area, text_width(area), DESCRIPTION_ROWS);
+        let arguments = index
             .arguments
             .as_ref()
-            .map_or(("Filter", &index.filter), |field| ("JSON", field));
-        let field_line = row(body, 0);
-        frame.render_widget(Paragraph::new(label).style(PANEL), field_line);
-        if field_line.width > 7 {
-            render_edit_field(
-                frame,
-                Rect::new(field_line.x + 7, field_line.y, field_line.width - 7, 1),
-                &field.text(),
-                field.active_caret().filter(|_| !index.steps),
-                FOCUSED_ROW,
-                false,
-            );
-        }
-        let status = row(body, body.height - 1);
-        if index.steps {
-            if let Some(example) = index.example(&self.extensions) {
-                index.render_steps(frame, body, example);
-            }
+            .zip(selected.and_then(IndexEntry::built_in));
+        // An argument error is in the window of the arguments.
+        let error = index.error.as_deref().filter(|_| arguments.is_none());
+        let state = match (error, selected) {
+            (Some(error), _) => escaped_text(error),
+            (None, None) => "No matching commands".to_owned(),
+            (None, Some(entry)) => index.unavailable.get(&entry.id()).map_or_else(
+                || format!("{}/{}", index.selected + 1, entries.len()),
+                |reason| escaped_text(reason),
+            ),
+        };
+        let (state, mut note) = window.state(["Commands".to_owned(), state]);
+        let columns = window.columns(&[(1, "Name"), (KEY_COLUMN, "Key"), (ID_COLUMN, "ID")]);
+        let surface = window.render(frame, columns, Line::from(state).centered());
+        let body = surface.content;
+        if body.is_empty() {
             return surface.close;
         }
-        let rows = usize::from(body.height - 2);
-        if let Some(arguments) = index
-            .arguments
-            .as_ref()
-            .and(selected.and_then(IndexEntry::built_in))
+        let line = row(body, 0);
+        frame.render_widget(Paragraph::new("Filter").style(HEADER), line);
+        if line.width > FILTER_COLUMN {
+            let caret = index.filter.active_caret();
+            render_edit_field(
+                frame,
+                Rect::new(
+                    line.x + FILTER_COLUMN,
+                    line.y,
+                    line.width - FILTER_COLUMN,
+                    1,
+                ),
+                &index.filter.text(),
+                caret.filter(|_| !index.steps && index.arguments.is_none()),
+                ACTIVE_SEARCH_FIELD,
+                true,
+            );
+        }
+        let rows = Rect {
+            y: body.y + 1,
+            height: body.height - 1,
+            ..body
+        };
+        let first = first_row(index.selected, rows.height.into());
+        for (visible, entry) in entries
+            .iter()
+            .copied()
+            .skip(first)
+            .take(rows.height.into())
+            .enumerate()
         {
-            frame.render_widget(Paragraph::new(arguments.id).style(PANEL), row(body, 1));
-            for (offset, arg) in arguments.arguments.iter().take(rows - 1).enumerate() {
-                let requirement = if arg.required { "required" } else { "optional" };
-                let kind = if arg.choices.is_empty() {
-                    arg.kind.to_owned()
-                } else {
-                    arg.choices.join(" / ")
-                };
-                let text = format!("{} ({requirement})  {kind}", arg.name);
-                frame.render_widget(
-                    Paragraph::new(text).style(PANEL),
-                    row(body, offset as u16 + 2),
-                );
-            }
-        } else {
-            // The selected command gets its whole text below the list.
-            let rows = rows.saturating_sub(usize::from(DESCRIPTION_ROWS)).max(1);
-            let first = (index.selected + 1).saturating_sub(rows);
-            for (visible, entry) in entries.iter().copied().skip(first).take(rows).enumerate() {
-                let id = entry.id();
-                let style = if first + visible == index.selected {
-                    FOCUSED_ROW
-                } else if index.unavailable.contains_key(&id) {
-                    PANEL.fg(Color::DarkGray)
-                } else {
-                    PANEL
-                };
-                let key = index.key_label(entry);
-                let text = format!("{:<33} {key:<13} {id}", escaped_text(entry.name()));
-                frame.render_widget(
-                    Paragraph::new(text).style(style),
-                    row(body, visible as u16 + 1),
-                );
-            }
-            if let Some(entry) = selected {
-                let id = entry.id();
-                let top = rows as u16 + 1;
-                let area = Rect {
-                    y: body.y + top,
-                    height: DESCRIPTION_ROWS.min(body.height.saturating_sub(top + 1)),
-                    ..body
-                };
-                let text = format!("{id}: {}", escaped_text(entry.description()));
-                frame.render_widget(
-                    Paragraph::new(text).style(PANEL).wrap(Wrap { trim: true }),
-                    area,
-                );
-                if let Some(reason) = index.unavailable.get(&id) {
-                    frame.render_widget(Paragraph::new(escaped_text(reason)).style(PANEL), status);
-                }
+            let id = entry.id();
+            let style = if first + visible == index.selected {
+                FOCUSED_ROW
+            } else if index.unavailable.contains_key(&id) {
+                INACTIVE_ROW
             } else {
-                frame.render_widget(
-                    Paragraph::new("No matching commands").style(PANEL),
-                    row(body, 1),
-                );
+                ROW
+            };
+            let key = index.key_label(entry);
+            let text = format!("{:<35} {key:<9} {id}", escaped_text(entry.name()));
+            render_row(frame, rows, visible, &text, style);
+        }
+        if let Some(entry) = selected {
+            note.push(format!(
+                "{}: {}",
+                entry.id(),
+                escaped_text(entry.description())
+            ));
+        }
+        let note = note.join(" | ");
+        let child = if let Some((field, info)) = arguments {
+            Some(index.render_arguments(frame, area, field, info))
+        } else if index.steps
+            && let Some(example) = index.example(&self.extensions)
+        {
+            Some(index.render_steps(frame, area, example))
+        } else {
+            None
+        };
+        // On a small terminal a window over the list can need these rows.
+        if child
+            .as_ref()
+            .is_none_or(|child| child.content.bottom() + 2 + DESCRIPTION_ROWS < area.bottom())
+        {
+            window.note(frame, &note);
+        }
+        match &index.arguments {
+            Some(field) => field.render_history(frame, area, &index.argument_choices),
+            None => {
+                index
+                    .filter
+                    .render_history(frame, area, &self.command_index_history.filters);
             }
         }
-        if let Some(error) = &index.error {
-            frame.render_widget(ratatui::widgets::Clear, status);
-            frame.render_widget(Paragraph::new(escaped_text(error)).style(PANEL), status);
-        }
-        if let Some(arguments) = &index.arguments {
-            arguments.render_history(frame, area, &index.argument_choices);
-        } else {
-            index
-                .filter
-                .render_history(frame, area, &self.command_index_history.filters);
-        }
-        surface.close
+        child.map_or(surface.close, |child| child.close)
     }
 }

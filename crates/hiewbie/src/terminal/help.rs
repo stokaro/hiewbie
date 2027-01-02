@@ -182,6 +182,7 @@ pub(super) enum HelpTopic {
     BlockWriteFormat,
     BlockWriteReplace,
     Extensions,
+    ResidentView,
     ScreenExport,
     ScreenReplace,
     Calculator,
@@ -297,6 +298,7 @@ impl HelpTopic {
             Self::BlockWriteFormat => "[Block output format]",
             Self::BlockWriteReplace => "[Update export file]",
             Self::Extensions => "[Extensions]",
+            Self::ResidentView => "[Extension view]",
             Self::ScreenExport => "[Save screen]",
             Self::ScreenReplace => "[Replace screen file]",
             Self::Calculator => "[Calculator]",
@@ -451,6 +453,7 @@ impl HelpTopic {
             Self::BlockWriteFormat => [BLOCK_WRITE_FORMAT, &[], &[]],
             Self::BlockWriteReplace => [BLOCK_WRITE_REPLACE, &[], &[]],
             Self::Extensions => [EXTENSION_LIST, &[], &[]],
+            Self::ResidentView => [RESIDENT_VIEW, &[], &[]],
             Self::ScreenExport => [SCREEN_EXPORT, &[], &[]],
             Self::ScreenReplace => [SCREEN_REPLACE, &[], &[]],
             Self::Calculator => [CALCULATOR_HELP, &[], &[]],
@@ -1968,6 +1971,14 @@ const BLOCK_WRITE_FORMAT: &[Entry] = &[
 const BLOCK_WRITE_REPLACE: &[Entry] = &[
     key("Enter", "Confirm the update to the existing destination"),
     key("Escape", "Cancel the block export"),
+];
+
+const RESIDENT_VIEW: &[Entry] = &[
+    key("Enter", "Go to the bytes of the selected row or cell"),
+    key("Tab, Escape", "Return to the editor; Tab comes back here"),
+    key("Left / Right", "Select a part of the row, or scroll it"),
+    key("Letters", "Keys of the extension itself"),
+    key("Escape in the editor", "Close this view"),
 ];
 
 const EXTENSION_LIST: &[Entry] = &[

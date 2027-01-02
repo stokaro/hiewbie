@@ -98,7 +98,6 @@ fn a_pixels_view_draws_tiles_and_reviews_pixel_edits() {
         "PXT1 tiles",
         "Cell 0,0 = 0  FO 00000008",
         "PXT1: 3 1-bit and 4 2-bit tiles",
-        "Esc editor",
     ] {
         assert!(wide.contains(text), "{text}: {wide}");
     }
@@ -230,17 +229,16 @@ fn a_click_selects_a_cell_and_a_narrow_screen_shows_the_view_alone() {
     assert_eq!(cursor(&ui), (9, 0));
     assert_eq!(ui.editor.cursor().get(), 0x10);
 
-    // At 80 columns the focused view takes the screen and keeps the cursor
-    // in sight.
+    // At 80 columns the focused view is a window and keeps the cursor in sight.
     key(&mut ui, KeyCode::Tab);
     for _ in 0..25 {
         key(&mut ui, KeyCode::Down);
     }
     let narrow = screen(&mut ui, 80, 25);
     assert!(narrow.contains("Cell 9,17 = 0  FO 00000030"), "{narrow}");
-    assert!(narrow.contains("Esc editor"), "{narrow}");
+    assert!(narrow.contains("═ PXT1 tiles ═"), "{narrow}");
     key(&mut ui, KeyCode::Esc);
-    assert!(!screen(&mut ui, 80, 25).contains("Esc editor"));
+    assert!(!screen(&mut ui, 80, 25).contains("PXT1 tiles"));
 }
 
 #[test]

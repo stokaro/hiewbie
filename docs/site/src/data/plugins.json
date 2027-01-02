@@ -839,6 +839,29 @@
    ]
   },
   {
+   "id": "ksy",
+   "name": "Kaitai Struct fields",
+   "start": "command",
+   "summary": [
+    {
+     "text": "Show the fields that a "
+    },
+    {
+     "text": "Kaitai Struct",
+     "href": "https://kaitai.io"
+    },
+    {
+     "text": " description, a "
+    },
+    {
+     "code": ".ksy"
+    },
+    {
+     "text": " file, finds in the open file."
+    }
+   ]
+  },
+  {
    "id": "loongarch",
    "name": "LoongArch",
    "start": "file",
@@ -961,6 +984,16 @@
     },
     {
      "text": " opens NES cartridges with their banks, CPU addresses, 2A03 code, header screens and tiles."
+    }
+   ]
+  },
+  {
+   "id": "parser-output",
+   "name": "Fields of an external parser",
+   "start": "command",
+   "summary": [
+    {
+     "text": "Show the fields that a parser of your own finds, and go to their bytes."
     }
    ]
   },
@@ -4148,6 +4181,10 @@
     {
      "id": "microcode",
      "path": "plugins/microcode"
+    },
+    {
+     "id": "parser-output",
+     "path": "plugins/parser-output"
     }
    ]
   },
@@ -4881,6 +4918,15 @@
      "text": "Gives a part of the row before it a range of its own."
     }
    ]
+  },
+  {
+   "form": "D path type value",
+   "does": [
+    {
+     "text": "Says which field of a parser the row before it shows. The view then finds the field at the cursor."
+    }
+   ],
+   "more": "adr/0008-wasm-plugin-runtime.md#parsed-fields"
   },
   {
    "form": "U key reason",

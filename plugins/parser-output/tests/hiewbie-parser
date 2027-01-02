@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+"""An example of a parser for the plugin parser-output: the chunks of a WAV file.
+
+    hiewbie-parser FILE
+
+It knows nothing about the editor. Every line has an offset, a length, a path,
+a type and a value, with tabs between them. README.md describes the lines.
+"""
+
+import struct
+import sys
+
+
+def main() -> None:
+    with open(sys.argv[1], "rb") as file:
+        data = file.read()
+    print("hiewbie-fields", 1, "wav.py", "1.0", sep="\t")
+
+    def field(offset: int, length: int, path: str, kind: str, value: object = "") -> None:
+        print(offset, length, path, kind, value, sep="\t")
+
+    def number(offset: int, path: str, kind: str, form: str) -> int:
+        size = struct.calcsize(form)
+        if offset + size > len(data):
+            print("stopped", f"{path}: the file ends at {len(data):X}", sep="\t")
+            raise SystemExit
+        (value,) = struct.unpack_from(form, data, offset)
+        field(offset, size, path, kind, value)
+        return value
+
+    if data[:4] != b"RIFF" or data[8:12] != b"WAVE":
+        print("stopped", "this is no WAV file", sep="\t")
+        return
+    field(0, 4, "riff", "id", "RIFF")
+    number(4, "size", "u4le", "<I")
+    field(8, 4, "wave", "id", "WAVE")
+    at, index = 12, 0
+    while at < len(data):
+        path = f"chunks[{index}]"
+        name = data[at : at + 4].decode("latin-1")
+        length = struct.unpack_from("<I", data, at + 4)[0] if at + 8 <= len(data) else 0
+        field(at, min(8 + length, len(data) - at), path, "chunk", name.strip())
+        number(at + 4, f"{path}.size", "u4le", "<I")
+        if name == "fmt ":
+            for name, kind, form, place in (
+                ("format", "u2le", "<H", 8),
+                ("channels", "u2le", "<H", 10),
+                ("rate", "u4le", "<I", 12),
+                ("bits", "u2le", "<H", 22),
+            ):
+                number(at + place, f"{path}.{name}", kind, form)
+        at += 8 + length + length % 2
+        index += 1
+    print("end")
+
+
+main()

@@ -21,7 +21,7 @@ use hiewbie_core::{
 use hiewbie_plugin::{
     Analysis, ContextSnapshot, Finding, FollowStep, Follower, Given, MAX_STATE_BYTES, News, Plugin,
     Report, RowEffect, RowStyle, StartError, Started, ViewEvent, ViewKey, ViewRow, ViewSize, abi2,
-    context as plugin_context, context_events,
+    context as plugin_context, context_events, field_at, field_row,
 };
 use serde::Serialize;
 
@@ -1122,8 +1122,15 @@ impl<S: ByteSource> Session<S> {
             }
             _ => {}
         }
+        // The innermost field with the byte at the cursor.
+        let at_cursor = self
+            .editor
+            .cursor()
+            .get()
+            .checked_sub(run.base.get())
+            .and_then(|offset| field_at(&report.view, offset));
         self.extension_results = Some(ExtensionResults {
-            return_row: None,
+            return_row: at_cursor,
             ticket,
             manifest,
             message: report.message,
@@ -1189,6 +1196,12 @@ impl<S: ByteSource> Session<S> {
             let source = source.ok_or_else(|| {
                 Error::Analysis("Resident view opening lost its document source".into())
             })?;
+            let at_cursor = self
+                .editor
+                .cursor()
+                .get()
+                .checked_sub(source.base.get())
+                .and_then(|offset| field_at(&report.view, offset));
             self.extension_resident = Some(ResidentExtension {
                 manifest,
                 view: target.view,
@@ -1198,7 +1211,7 @@ impl<S: ByteSource> Session<S> {
                 context: target.context,
                 report,
                 guest: Some(analysis),
-                selected: 0,
+                selected: at_cursor.unwrap_or(0),
                 column: 0,
                 focused: true,
                 stopped: None,
@@ -1209,8 +1222,17 @@ impl<S: ByteSource> Session<S> {
         {
             resident.ticket = ticket;
             resident.revision = revision.clone();
+            let cursor = target.context.document.cursor;
+            let moved = resident.context.document.cursor != cursor;
             resident.context = target.context;
-            resident.selected = resident.selected.min(report.view.len().saturating_sub(1));
+            resident.selected = field_row(
+                &resident.report.view,
+                resident.selected,
+                &report.view,
+                moved
+                    .then(|| cursor.checked_sub(resident.base.get()))
+                    .flatten(),
+            );
             let message = report.message.clone();
             let shown = std::mem::replace(&mut resident.report, report);
             if let Some(state) = &mut resident.pixels {

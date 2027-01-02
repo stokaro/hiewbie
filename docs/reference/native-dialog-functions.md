@@ -136,11 +136,11 @@ The labels remain visible in those measured states.
 | PE exception table | H21 | `F1` / `Ctrl+G` Help<br>`F5` Handlr<br>`F6` Unwind |
 | PE numeric header fields | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit |
 | PE file ranges | H21 | `F1` / `Ctrl+G` Help<br>`F2` Block |
-| PE structure records | H21 | `F1` / `Ctrl+G` Help<br>`F4` Fields<br>`F5` Entry<br>`F6` Region<br>`F7` Import<br>`F8` Header<br>`F9` Export |
+| PE structure records | H21 | `F1` / `Ctrl+G` Help<br>`F2` Info<br>`F4` Fields<br>`F5` Entry<br>`F6` Region<br>`F7` Import<br>`F8` Header<br>`F9` Export |
 | PE symbol list | H21 | `F1` / `Ctrl+G` Help<br>`F2` Info<br>`F4` Fields<br>`F5` Entry<br>`F6` Region<br>`F7` Import<br>`F8` Header<br>`F9` Export |
 | PE COFF auxiliary records | H21 | `F1` / `Ctrl+G` Help<br>`F2` Info |
 | PE header with TLS callback | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags<br>`F3` Edit<br>`F4` GoHdr<br>`F5` Entry<br>`F6` ObjTbl<br>`F7` Import **Unavailable** (No stored import entries are available)<br>`F8` OldHdr<br>`F9` Export **Unavailable** (No stored export entries are available)<br>`F10` Dir<br>`F11` Tls<br>`F12` Resour |
-| PE resource records | H21 | `F1` / `Ctrl+G` Help<br>`F2` byType<br>`F3` byOffs<br>`F4` bySize<br>`F9` Store |
+| PE resource records | H21 | `F1` / `Ctrl+G` Help<br>`F2` byType<br>`F3` byOffs<br>`F4` bySize<br>`F5` Info<br>`F9` Store |
 | PE resource strings on entry | H21 | `F1` / `Ctrl+G` Help<br>`F9` **Unlabeled** |
 | PE resource string mask | H10, H21 | `F1` / `Ctrl+G` Help |
 | PE resource strings with a mask | H21 | `F1` / `Ctrl+G` Help<br>`F9` Filter |
@@ -199,7 +199,7 @@ The labels remain visible in those measured states.
 | ELF imports | H21 | `F1` / `Ctrl+G` Help<br>`F2` Info<br>`F3` Edit<br>`F4` PrgTbl<br>`F5` Entry<br>`F6` SecTbl<br>`F7` Librar<br>`F8` SymTbl<br>`F9` Export |
 | ELF all symbols | H21 | `F1` / `Ctrl+G` Help<br>`F2` Info<br>`F3` Edit<br>`F4` PrgTbl<br>`F5` Entry<br>`F6` SecTbl<br>`F7` Librar<br>`F8` SymTbl<br>`F9` Export |
 | ELF file ranges | H21 | `F1` / `Ctrl+G` Help<br>`F2` Block |
-| ELF structure records | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F4` PrgTbl<br>`F5` Entry<br>`F6` SecTbl<br>`F7` Librar<br>`F8` SymTbl<br>`F9` Export |
+| ELF structure records | H21 | `F1` / `Ctrl+G` Help<br>`F2` Info<br>`F3` Edit<br>`F4` PrgTbl<br>`F5` Entry<br>`F6` SecTbl<br>`F7` Librar<br>`F8` SymTbl<br>`F9` Export |
 | Mach-O object overview | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags **Unavailable** (The Mach-O header sets no flags)<br>`F3` Edit<br>`F4` GoHdr<br>`F5` Entry **Unavailable** (This image declares no supported entry point)<br>`F6` SecTbl<br>`F7` SymTbl<br>`F8` Header<br>`F9` Export<br>`F10` LdCmd<br>`F11` SegTbl |
 | Mach-O header Help shortcuts | H21 | `Alt+F4` Fields<br>`Alt+F6` Region<br>`Alt+F7` Import |
 | Mach-O header list | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F4` Undo<br>`F5` Gl/Loc<br>`F9` Update |
@@ -210,7 +210,7 @@ The labels remain visible in those measured states.
 | Mach-O load commands | H21 | `F1` / `Ctrl+G` Help |
 | Universal Mach-O members | H21 | `F1` / `Ctrl+G` Help |
 | TE64 executable overview | H21 | `F1` / `Ctrl+G` Help<br>`F5` Entry<br>`F6` ObjTbl<br>`F9` Export |
-| TE64 structure records | H21 | `F1` / `Ctrl+G` Help<br>`F4` Fields<br>`F5` Entry<br>`F6` Region<br>`F7` Import<br>`F8` Header<br>`F9` Export |
+| TE64 structure records | H21 | `F1` / `Ctrl+G` Help<br>`F2` Info<br>`F4` Fields<br>`F5` Entry<br>`F6` Region<br>`F7` Import<br>`F8` Header<br>`F9` Export |
 | TE header that fails its checks | H21 | `F1` / `Ctrl+G` Help<br>`F5` Entry **Unavailable** (The entry point is past the end of the file)<br>`F6` ObjTbl **Unavailable** (The section table is not stored)<br>`F9` Export **Unavailable** (The header failed its checks; the status row says why) |
 | TE ObjTbl of a header that fails its checks | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags |
 | MZ header that fails its checks | H21 | `F1` / `Ctrl+G` Help<br>`F2` GoOvr **Unavailable** (The words that locate the overlay are not stored or not valid)<br>`F3` Edit<br>`F4` Image<br>`F5` Entry<br>`F6` NewExe **Unavailable** (No newer executable header is recognized)<br>`F8` NewHdr **Unavailable** (No newer executable header is recognized)<br>`F10` GoHdr<br>`F11` Prev **Unavailable** (Previous overlay header is unavailable)<br>`F12` Next **Unavailable** (Next overlay header is unavailable) |

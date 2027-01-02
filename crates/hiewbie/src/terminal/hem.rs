@@ -2662,7 +2662,7 @@ fn render_menu(
 
 /// HIEW 8.63 marks a line wider than its window with this sign in the right
 /// margin.
-const CLIPPED: &str = "\u{25ba}";
+pub(super) const CLIPPED: &str = "\u{25ba}";
 
 /// A HEM Window as HIEW 8.63 draws it: a gray panel as wide as the longest
 /// line, as many lines as the screen has rows less eight, and the current line

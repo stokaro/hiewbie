@@ -10,17 +10,22 @@ use hiewbie_core::{ByteSource, Command};
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::Rect;
+use ratatui::style::Color;
+use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
 use super::annotations::revision_work;
 use super::field::TextField;
 use super::help::{Help, HelpTopic};
 use super::modal_keys::{self, Bar, Binding};
-use super::render::{FOCUSED_ROW, PANEL, SELECTED, render_plain_question, row, two_title_dialog};
+use super::render::{
+    FOCUSED_ROW, HEADER, list_surface_layout, popup, render_plain_question, row,
+    titled_file_prompt_surface,
+};
 use super::{Dialog, Ui, UiAction, escaped_text, is_control_char, save};
 use crate::settings::cursor::CaretMode;
 
-const WIDTH: u16 = 78;
+const WIDTH: u16 = 76;
 const OTHER_FILE: &str = "The groups were made for other contents of this file. F7 takes this file";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -356,13 +361,18 @@ impl<S: ByteSource> Ui<S> {
         area: Rect,
         panel: &mut Panel,
     ) {
-        let surface = two_title_dialog(
+        let below_title = Rect::new(
+            area.x,
+            area.y.saturating_add(1),
+            area.width,
+            area.height.saturating_sub(1),
+        );
+        let surface = list_surface_layout(
             frame,
             area,
-            WIDTH,
-            area.height.saturating_sub(4).min(18),
-            " Patch groups ".into(),
-            " 'Space' = on or off ".into(),
+            popup(below_title, WIDTH, area.height.saturating_sub(4)),
+            Line::from("═    Group                              Size    First at "),
+            Line::from(" 'Space' = on or off ").centered(),
         );
         let body = surface.content;
         if body.height < 3 || body.width < 20 {
@@ -372,7 +382,7 @@ impl<S: ByteSource> Ui<S> {
         let list = usize::from(body.height - 2);
         panel.first = panel.first.min(panel.selected);
         panel.first = panel.first.max(panel.selected.saturating_sub(list - 1));
-        let name_width = usize::from(body.width).saturating_sub(34);
+        let name_width = usize::from(body.width).saturating_sub(36);
         for (line, (index, group)) in groups
             .iter()
             .enumerate()
@@ -395,48 +405,44 @@ impl<S: ByteSource> Ui<S> {
             };
             let name = shorten_name(&escaped_text(group.name()), name_width).into_owned();
             let text = format!(
-                " [{mark}] {name:name_width$} {:>4} at {:08X} {chosen}",
+                "[{mark}] {name:name_width$} {:>6}    {:08X} {chosen}",
                 count(group.bytes()),
                 group.first().get()
             );
             let style = if index == panel.selected {
                 FOCUSED_ROW
             } else {
-                PANEL
+                HEADER.fg(Color::Blue)
             };
             frame.render_widget(Paragraph::new(text).style(style), row(body, line as u16));
         }
         if groups.is_empty() {
-            let text = " No groups. Edit the file, and F2 puts the changes into one";
-            frame.render_widget(Paragraph::new(text).style(PANEL), row(body, 0));
+            let text = "No groups. Edit the file, and F2 puts the changes into one";
+            let style = HEADER.fg(Color::Blue);
+            frame.render_widget(Paragraph::new(text).style(style), row(body, 0));
         }
         let note = groups
             .get(panel.selected)
             .map_or_else(String::new, |group| escaped_text(group.note()));
-        let note = format!(" {note}");
-        frame.render_widget(
-            Paragraph::new(note).style(PANEL),
-            row(body, body.height - 2),
-        );
         let last = row(body, body.height - 1);
+        let above = row(body, body.height - 2);
+        frame.render_widget(Paragraph::new(note).style(HEADER), above);
+        let message = panel.message.as_deref().unwrap_or_default();
         if let Some((asking, field)) = &panel.prompt {
-            let label = match asking {
-                Asking::NewName | Asking::Name => " Name: ",
-                Asking::Note => " Note: ",
+            let title = match asking {
+                Asking::NewName | Asking::Name => " Name of the group ",
+                Asking::Note => " Note ",
             };
-            // An error stands in the row above the field.
-            if let Some(message) = &panel.message {
-                let above = row(body, body.height - 2);
-                let text = format!(" {message:width$}", width = usize::from(body.width));
-                frame.render_widget(Paragraph::new(text).style(PANEL), above);
-            }
-            frame.render_widget(Paragraph::new(label).style(PANEL), last);
-            let label = label.len() as u16;
-            let place = Rect::new(last.x + label, last.y, last.width - label, 1);
-            frame.render_widget(Paragraph::new("").style(SELECTED), place);
-            field.render(frame, place, panel.help.is_none(), true);
-        } else if let Some(message) = &panel.message {
-            frame.render_widget(Paragraph::new(format!(" {message}")).style(PANEL), last);
+            let prompt = titled_file_prompt_surface(
+                frame,
+                area,
+                70,
+                Line::from(title).centered(),
+                Line::from(message.to_owned()).centered(),
+            );
+            field.render(frame, row(prompt.content, 0), panel.help.is_none(), true);
+        } else {
+            frame.render_widget(Paragraph::new(message).style(HEADER), last);
         }
         let mut close = surface.close;
         if panel.deleting

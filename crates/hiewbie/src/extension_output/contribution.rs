@@ -1974,7 +1974,7 @@ fn pixels(
     let view = (*view).clone();
     let name = ContributedName::architecture(&manifest.id, &view.id)
         .ok_or("the pixel view has no valid name")?;
-    let arguments = argument_values(manifest, &request.arguments)?;
+    let (_, arguments) = argument_values(manifest, &request.arguments)?;
     let services = module.services(request)?;
     startup.apply(editor)?;
     let given = Given {

@@ -967,7 +967,8 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         if let Some(Dialog::Patches(browser)) = &mut self.dialog {
-            browser.render(frame, area, &self.patch_export_history);
+            let document = self.editor.document_mut();
+            browser.render(frame, area, &self.patch_export_history, document);
             return;
         }
         if let Some(Dialog::PatchGroups(_)) = &self.dialog

@@ -353,7 +353,7 @@ fn resource_names_and_strings_show_the_bytes_of_their_units() {
         key(&mut app, KeyCode::F(8));
         key(&mut app, KeyCode::F(12));
         let list = screen(&mut app, 100, 35);
-        assert!(list.contains(&format!("1041  {shown} ")), "{list}");
+        assert!(list.contains(&format!("1041 {shown} ")), "{list}");
         key(&mut app, KeyCode::Down);
         key(&mut app, KeyCode::F(9));
         let prompt = screen(&mut app, 100, 35);
