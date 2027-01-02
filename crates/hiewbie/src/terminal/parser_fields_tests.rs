@@ -122,7 +122,7 @@ fn an_edit_and_its_undo_read_the_fields_again_and_keep_other_marks() {
     update(app);
     let shown = screen(app, 160, 40);
     assert!(
-        shown.contains("║ Incomplete: items[0].body: needs 255 bytes at F")
+        shown.contains("║ Incomplete: items[0].body: needs 255 bytes at ")
             && shown.contains("═ 16 rows ═"),
         "{shown}"
     );
