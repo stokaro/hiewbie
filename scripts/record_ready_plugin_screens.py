@@ -135,6 +135,17 @@ def capture(demo: Demo, manifest: dict[str, list[str]]) -> str:
         demo.press(DOWN, caption, visible="bits = 16")
         demo.finish(escapes=2)
         return caption
+    if plugin == "detect-it-easy":
+        caption = "The parts of a made-up file with the findings of a stand-in for diec."
+        demo.write("toy.exe", b"MZ" + bytes(510) + b"OVERLAY text")
+        programs = ROOT / "plugins/detect-it-easy/tests"
+        demo.open("toy.exe", editor_options=options,
+                  env={"PATH": f"{programs}{os.pathsep}{os.environ['PATH']}"})
+        demo.command("extension.detect-it-easy.scan", "Choose the scan", visible="Scan:")
+        demo.press(RIGHT + b"\r", "Allow the program", visible="wants to run a program")
+        demo.press(b"y", caption, visible="Binary in Overlay")
+        demo.finish(escapes=2)
+        return caption
     if plugin in {"python", "python-edit"}:
         packed = zlib.compress(b"A document inside another file. " * 12)
         demo.write("save.dat", b"SAVE" + len(packed).to_bytes(4, "little") + packed + b"END.")
@@ -232,7 +243,7 @@ def main() -> None:
     version = subprocess.check_output([binary, "--version"], text=True).strip()
     catalog = {p.stem for p in (ROOT / "plugins").glob("*/*.hxe")}
     supported = set(CODE) | {"gameboy", "gba", "nes-cartridge", "microcode", "ptx", "cubin", "fatbin", "sass",
-                             "ksy", "parser-output", "python", "python-edit"}
+                             "ksy", "parser-output", "python", "python-edit", "detect-it-easy"}
     if catalog != supported:
         raise ValueError(f"Screenshot fixture coverage differs: missing={catalog-supported}, extra={supported-catalog}")
     selected = set(arguments.plugin) if arguments.plugin else catalog

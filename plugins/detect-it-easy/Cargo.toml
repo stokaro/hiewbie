@@ -1,0 +1,22 @@
+[package]
+name = "hiewbie-detect-it-easy"
+description = "Show what an installed Detect It Easy finds in the open file"
+version = "1.0.0"
+license = "MIT"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+hiewbie-strict-json = { path = "../strict-json" }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[workspace]
