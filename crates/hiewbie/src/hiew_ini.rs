@@ -264,9 +264,11 @@ pub(crate) struct CodeColors {
 
 impl Default for CodeColors {
     fn default() -> Self {
+        // The values of the hiew8.ini that comes with HIEW. Without that file HIEW
+        // has these two the other way round.
         Self {
-            number: 0x1a,
-            memory: 0x1d,
+            number: 0x1d,
+            memory: 0x1a,
             name: 0x1e,
             comment: None,
         }

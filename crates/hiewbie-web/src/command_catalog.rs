@@ -117,6 +117,7 @@ pub(crate) fn support(id: &str) -> Support {
         | "analysis.toggle-ne-ordinals" => {
             Unsupported("The browser uses its own Decode presentation.")
         }
+        "file.compare" => Unsupported("The browser editor compares no files."),
         "edit.paste-dump" | "edit.paste-numbers" => {
             Unsupported("The browser editor pastes a list of bytes only.")
         }

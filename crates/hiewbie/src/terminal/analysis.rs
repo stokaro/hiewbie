@@ -711,8 +711,8 @@ enum FieldScope {
     ElfSection(usize),
 }
 
-fn metadata_bindings(has_entry: bool) -> [Binding<AnalysisAction>; 7] {
-    [
+fn metadata_bindings(has_entry: bool, page: AnalysisPage) -> Vec<Binding<AnalysisAction>> {
+    let mut bindings = vec![
         ANALYSIS_HELP,
         Binding::new(4, "Fields", AnalysisAction::Page(AnalysisPage::Fields))
             .documented("Browse header fields and their backing bytes"),
@@ -727,7 +727,11 @@ fn metadata_bindings(has_entry: bool) -> [Binding<AnalysisAction>; 7] {
             .documented("Return to the executable overview"),
         Binding::new(9, "Export", AnalysisAction::Page(AnalysisPage::Exports))
             .documented("Browse parsed exports and coverage notes"),
-    ]
+    ];
+    if page == AnalysisPage::Structures {
+        bindings.insert(1, SYMBOL_INFO);
+    }
+    bindings
 }
 
 /// The formats whose Fields page is HIEW's field list (UX register HDR-01).
@@ -1353,6 +1357,10 @@ fn pe_exception_bindings(image: &Executable, selected: usize) -> [Binding<Analys
     ]
 }
 
+/// F5 where HIEW has F2 for something else.
+const RECORD_INFO: Binding<AnalysisAction> = Binding::new(5, "Info", AnalysisAction::SymbolInfo)
+    .documented("Show the place and the details of the selected record");
+
 const SYMBOL_INFO: Binding<AnalysisAction> = Binding::new(2, "Info", AnalysisAction::SymbolInfo)
     .documented("Show the stored details of the selected row");
 
@@ -1439,7 +1447,7 @@ fn pe_import_bindings(
     ]
 }
 
-fn pe_resource_bindings(can_store: bool) -> [Binding<AnalysisAction>; 5] {
+fn pe_resource_bindings(can_store: bool) -> [Binding<AnalysisAction>; 6] {
     [
         ANALYSIS_HELP,
         Binding::new(
@@ -1460,6 +1468,7 @@ fn pe_resource_bindings(can_store: bool) -> [Binding<AnalysisAction>; 5] {
             AnalysisAction::SortPeResources(pe_resources::Sort::Size),
         )
         .documented("Sort by descending stored payload size"),
+        RECORD_INFO,
         Binding::new(9, "Store", AnalysisAction::StorePeResource)
             .documented("Export the selected checked resource payload")
             .disabled_if(!can_store, "No checked resource payload is available"),
@@ -2141,7 +2150,6 @@ const STALE_IMAGE_ROWS: &str = "Metadata selection is stale. Reopen the current 
 pub(super) struct AnalysisDialog {
     pub page: AnalysisPage,
     pub selected: usize,
-    pub detail_scroll: usize,
     /// The visible lines of a symbol list, and of a window over it.
     pub(super) scroll: ListScroll,
     pub(super) nested_scroll: ListScroll,
@@ -2197,7 +2205,6 @@ impl AnalysisDialog {
         Self {
             page: AnalysisPage::Overview,
             selected: 0,
-            detail_scroll: 0,
             scroll: ListScroll::default(),
             nested_scroll: ListScroll::default(),
             symbol_info: None,
@@ -2299,7 +2306,6 @@ impl AnalysisDialog {
     fn show_page(&mut self, page: AnalysisPage, image: Option<&Executable>) {
         self.page = page;
         self.selected = 0;
-        self.detail_scroll = 0;
         self.scroll = ListScroll::default();
         self.coff_auxiliary = None;
         self.symbol_info = None;
@@ -2621,7 +2627,6 @@ impl<S: ByteSource> Ui<S> {
         self.dialog = Some(Dialog::Analysis(AnalysisDialog {
             page,
             selected,
-            detail_scroll: 0,
             scroll: ListScroll::default(),
             nested_scroll: ListScroll::default(),
             symbol_info: None,
@@ -3012,11 +3017,12 @@ impl<S: ByteSource> Ui<S> {
     ) -> Option<T> {
         let own_info = dialog.pe_imports.is_some() || dialog.pe_exports.is_some();
         self.with_page_bindings(dialog, |bindings, bar, topic| {
-            if !dialog.page.is_symbols() || own_info {
+            let records = dialog.page == AnalysisPage::Structures;
+            if !(dialog.page.is_symbols() || records) || own_info {
                 return use_bindings(bindings, bar, topic);
             }
-            // The symbol lists keep the keys of their header. F2 Flags of
-            // Mach-O stays in the header window.
+            // The lists of symbols and records keep the keys of their header.
+            // F2 Flags of Mach-O stays in the header window.
             let keys = bindings.iter().filter(|binding| !binding.is_slot(2));
             let mut keys: Vec<_> = keys.copied().collect();
             keys.insert(keys.len().min(1), SYMBOL_INFO);
@@ -3200,7 +3206,7 @@ impl<S: ByteSource> Ui<S> {
                     use_bindings(&[ANALYSIS_HELP], Bar::TwelveSlots, topic)
                 }
                 _ => use_bindings(
-                    &metadata_bindings(image.entry.is_some()),
+                    &metadata_bindings(image.entry.is_some(), page),
                     Bar::TwelveSlots,
                     topic,
                 ),
@@ -3343,7 +3349,7 @@ impl<S: ByteSource> Ui<S> {
                 | AnalysisPage::Structures
                 | AnalysisPage::Slices
                 | AnalysisPage::Symbols => Some(use_bindings(
-                    &metadata_bindings(image.entry.is_some()),
+                    &metadata_bindings(image.entry.is_some(), page),
                     Bar::TwelveSlots,
                     HelpTopic::PeMetadata(page),
                 )),
@@ -3618,7 +3624,7 @@ impl<S: ByteSource> Ui<S> {
                 .editor
                 .executable()
                 .is_some_and(|image| image.entry.is_some());
-            let bindings = metadata_bindings(has_entry);
+            let bindings = metadata_bindings(has_entry, dialog.page);
             modal_keys::render(frame, area, &bindings, Bar::TwelveSlots);
         }
     }
@@ -3891,7 +3897,6 @@ impl<S: ByteSource> Ui<S> {
                     self.notice(STALE_IMAGE_ROWS);
                 } else if let Some(image) = self.editor.executable() {
                     dialog.sort_pe_resources(image, sort);
-                    dialog.detail_scroll = 0;
                 }
             }
             AnalysisAction::ResourceFilter => {
@@ -3934,6 +3939,8 @@ impl<S: ByteSource> Ui<S> {
                     dialog.symbol_info = self
                         .page_image(dialog.page)
                         .and_then(|image| pe_directories::info(image, dialog.selected));
+                } else if dialog.page.is_structures() {
+                    dialog.symbol_info = self.structure_info(dialog);
                 } else {
                     self.editor.refresh_symbols();
                     dialog.symbol_info = self.symbol_info(dialog);
@@ -3969,7 +3976,6 @@ impl<S: ByteSource> Ui<S> {
                 {
                     list.select_library(table, None);
                     dialog.selected = 0;
-                    dialog.detail_scroll = 0;
                 }
             }
             AnalysisAction::PeRawImports => {
@@ -4011,7 +4017,6 @@ impl<S: ByteSource> Ui<S> {
                 {
                     list.sort(table, sort);
                     dialog.selected = 0;
-                    dialog.detail_scroll = 0;
                 }
             }
             AnalysisAction::FilterPeImports(field) => {
@@ -4056,7 +4061,6 @@ impl<S: ByteSource> Ui<S> {
                     && let Some(table) = self.editor.symbols()
                 {
                     dialog.selected = list.sort(table, dialog.selected, sort);
-                    dialog.detail_scroll = 0;
                 }
             }
             AnalysisAction::FilterPeExports => {
@@ -4216,7 +4220,6 @@ impl<S: ByteSource> Ui<S> {
             if current && let Some(table) = self.editor.symbols() {
                 if let Some(selected) = list.filter_key(table, dialog.selected, key) {
                     dialog.selected = selected;
-                    dialog.detail_scroll = 0;
                 }
             } else if key.code == KeyCode::Esc || is_control_char(key, 'c') {
                 list.close_filter();
@@ -4233,7 +4236,6 @@ impl<S: ByteSource> Ui<S> {
                 let selected = list.filter_key(table, dialog.selected, key);
                 if selected != dialog.selected {
                     dialog.selected = selected;
-                    dialog.detail_scroll = 0;
                 }
             } else if key.code == KeyCode::Esc || is_control_char(key, 'c') {
                 list.close_filter();
@@ -4266,7 +4268,6 @@ impl<S: ByteSource> Ui<S> {
                 input.remember(&mut dialog.resource_filter_history);
                 dialog.resource_filter = ResourceMask::new(input.text());
                 dialog.selected = 0;
-                dialog.detail_scroll = 0;
             } else if key.code != KeyCode::Esc && !is_control_char(key, 'c') {
                 if let Err(error) = input.edit(key) {
                     self.notice(error);
@@ -4656,7 +4657,6 @@ impl<S: ByteSource> Ui<S> {
         }
         let count = self.analysis_count(&dialog);
         dialog.selected = dialog.selected.min(count.saturating_sub(1));
-        let previous = (dialog.page, dialog.selected);
         let mut close = false;
         let dos = self.editor.executable().and_then(|image| image.dos);
         match key.code {
@@ -4678,22 +4678,6 @@ impl<S: ByteSource> Ui<S> {
             }
             KeyCode::Home => dialog.selected = 0,
             KeyCode::End => dialog.selected = count.saturating_sub(1),
-            KeyCode::Left if dialog.page.is_structures() => {
-                dialog.detail_scroll = dialog.detail_scroll.saturating_sub(48);
-            }
-            KeyCode::Right if dialog.page.is_structures() => {
-                let length = self
-                    .editor
-                    .executable()
-                    .and_then(|image| dialog.structure_rows_from(image, dialog.selected).next())
-                    .map_or(0, |(_, record)| {
-                        escaped_text(&record.detail).chars().count()
-                    });
-                dialog.detail_scroll = dialog
-                    .detail_scroll
-                    .saturating_add(48)
-                    .min(length.saturating_sub(1));
-            }
             KeyCode::Char(number @ '0'..='9')
                 if dialog.page == AnalysisPage::Profiles
                     && usize::from(number as u8 - b'0') < self.decode_profiles().len() =>
@@ -4833,6 +4817,9 @@ impl<S: ByteSource> Ui<S> {
                         "Moved to the selected UTF-16 resource value",
                     );
                 }
+            }
+            _ if dialog.page == AnalysisPage::Structures && is_info_key(key) => {
+                self.run_analysis_binding(&mut dialog, AnalysisAction::SymbolInfo);
             }
             KeyCode::Char('r' | 'R') if dialog.page.is_structures() => {
                 if let Some(selection) = self.structure_selection(&dialog) {
@@ -5088,9 +5075,6 @@ impl<S: ByteSource> Ui<S> {
             _ => {}
         }
         if !close {
-            if previous != (dialog.page, dialog.selected) {
-                dialog.detail_scroll = 0;
-            }
             if dialog.page.is_symbols() {
                 self.editor.refresh_symbols();
             }
@@ -5168,7 +5152,6 @@ impl<S: ByteSource> Ui<S> {
                         list.select_library(table, Some(index));
                         dialog.pe_import_picker = None;
                         dialog.selected = 0;
-                        dialog.detail_scroll = 0;
                     }
                 }
                 (KeyCode::Char('r' | 'R'), KeyModifiers::NONE | KeyModifiers::SHIFT) => {
@@ -5746,6 +5729,9 @@ impl<S: ByteSource> Ui<S> {
         }
         if dialog.page.is_structures() {
             self.render_structure_dialog(frame, area, dialog);
+            if let Some(info) = &dialog.symbol_info {
+                info.render(frame, area);
+            }
             return;
         }
         if dialog.page == AnalysisPage::Overview

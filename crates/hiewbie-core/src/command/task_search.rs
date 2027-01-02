@@ -366,7 +366,16 @@ mod tests {
             ),
             (
                 "patch.review",
-                &["review edits", "compare", "pending edits", "show patches"],
+                &[
+                    "review edits",
+                    "compare with original",
+                    "pending edits",
+                    "show patches",
+                ],
+            ),
+            (
+                "file.compare",
+                &["compare", "compare files", "two files", "compare versions"],
             ),
             ("view.quit", &["leave", "exit"]),
             ("navigate.open-goto", &["jump to address", "goto address"]),

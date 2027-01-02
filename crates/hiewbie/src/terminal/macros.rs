@@ -17,12 +17,13 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
 use super::field::TextField;
+use super::list_window::{INACTIVE_ROW, ListWindow, first_row, render_row, row_style, text_width};
 use super::macro_slots::SLOTS;
 use super::modal_keys::{self, Bar, Binding, HELP_KEYS, HelpBinding};
 use super::render::{
     ACTIVE_SEARCH_FIELD, ERROR_PANEL, FOCUSED_ROW, HEADER, PANEL, centered_cells,
     dialog_surface_layout, dialog_surface_with_bottom_title, dimmed_dialog_layout,
-    render_edit_field, render_full_function_bar, row, two_title_dialog,
+    render_edit_field, render_full_function_bar, row,
 };
 use super::{
     Dialog, EntryColumn, FileAccess, Help, HelpTopic, Ui, UiAction, escaped_text, is_control_char,
@@ -72,9 +73,9 @@ fn step_key_line(selected: usize, count: usize) -> Line<'static> {
     for binding in step_bindings(selected, count) {
         spans.push(Span::raw(if spans.is_empty() { " " } else { ", " }));
         let style = if binding.available {
-            PANEL
+            HEADER
         } else {
-            PANEL.fg(Color::DarkGray)
+            INACTIVE_ROW
         };
         let text = format!("'{}' = {}", binding.key_label(), binding.label);
         spans.push(Span::styled(text, style));
@@ -1260,15 +1261,27 @@ impl<S: ByteSource> Ui<S> {
         let Some(script) = &self.macros.get(slot).script else {
             return Rect::default();
         };
+        let window = ListWindow::new(area, text_width(area), 1);
         let keys = if script.commands.len() > 1 {
             step_key_line(selected, script.commands.len())
         } else {
             Line::default()
         };
-        let surface = two_title_dialog(frame, area, 70, 15, title.into(), keys);
+        // A narrow border has no room for the keys. They go under the list.
+        let names_keys = keys.width() <= window.border();
+        let note = if names_keys {
+            String::new()
+        } else {
+            keys.to_string().trim().to_owned()
+        };
+        let surface = window.render(
+            frame,
+            Line::from(title).centered(),
+            if names_keys { keys } else { Line::default() },
+        );
         let body = surface.content;
-        let rows = usize::from(body.height).max(1);
-        let first = (selected + 1).saturating_sub(rows);
+        let rows = usize::from(body.height);
+        let first = first_row(selected, rows);
         for (number, request) in script.commands.iter().enumerate().skip(first).take(rows) {
             let args = serde_json::to_string(&request.arguments).unwrap_or_default();
             let text = format!(
@@ -1277,16 +1290,15 @@ impl<S: ByteSource> Ui<S> {
                 escaped_text(&request.id),
                 escaped_text(&args)
             );
-            let style = if number == selected {
-                FOCUSED_ROW
-            } else {
-                PANEL
-            };
-            frame.render_widget(
-                Paragraph::new(text).style(style),
-                row(body, (number - first) as u16),
+            render_row(
+                frame,
+                body,
+                number - first,
+                &text,
+                row_style(number == selected),
             );
         }
+        window.note(frame, &note);
         surface.close
     }
 }

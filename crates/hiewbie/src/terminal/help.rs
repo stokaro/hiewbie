@@ -43,6 +43,7 @@ impl<S: ByteSource> Ui<S> {
             Dialog::Strings(browser) => browser.help.as_mut(),
             Dialog::References(browser) => browser.help.as_mut(),
             Dialog::Patches(browser) => browser.help.as_mut(),
+            Dialog::Compare(panel) => panel.help.as_mut(),
             Dialog::PatchGroups(panel) => panel.help.as_mut(),
             Dialog::BlockTransfer(confirmation) => confirmation.help.as_mut(),
             Dialog::BlockRead(form) => form.help.as_mut(),
@@ -172,6 +173,7 @@ pub(super) enum HelpTopic {
     ReferenceResults,
     Patches,
     PatchReplace,
+    Compare,
     PatchGroups,
     BlockTransfer,
     BlockRead,
@@ -180,6 +182,7 @@ pub(super) enum HelpTopic {
     BlockWriteFormat,
     BlockWriteReplace,
     Extensions,
+    ResidentView,
     ScreenExport,
     ScreenReplace,
     Calculator,
@@ -286,6 +289,7 @@ impl HelpTopic {
             Self::ReferenceResults => "[Reference results]",
             Self::Patches => "[Patches]",
             Self::PatchReplace => "[Replace patch file]",
+            Self::Compare => "[Compare]",
             Self::PatchGroups => "[Patch groups]",
             Self::BlockTransfer => "[Block transfer]",
             Self::BlockRead => "[Read block]",
@@ -294,6 +298,7 @@ impl HelpTopic {
             Self::BlockWriteFormat => "[Block output format]",
             Self::BlockWriteReplace => "[Update export file]",
             Self::Extensions => "[Extensions]",
+            Self::ResidentView => "[Extension view]",
             Self::ScreenExport => "[Save screen]",
             Self::ScreenReplace => "[Replace screen file]",
             Self::Calculator => "[Calculator]",
@@ -439,6 +444,7 @@ impl HelpTopic {
             Self::ReferenceResults => [REFERENCE_RESULTS, &[], &[]],
             Self::Patches => [PATCH_REVIEW, &[], &[]],
             Self::PatchReplace => [PATCH_REPLACE, &[], &[]],
+            Self::Compare => [COMPARE, &[], &[]],
             Self::PatchGroups => [PATCH_GROUPS, &[], &[]],
             Self::BlockTransfer => [BLOCK_TRANSFER, &[], &[]],
             Self::BlockRead => [BLOCK_READ, &[], &[]],
@@ -447,6 +453,7 @@ impl HelpTopic {
             Self::BlockWriteFormat => [BLOCK_WRITE_FORMAT, &[], &[]],
             Self::BlockWriteReplace => [BLOCK_WRITE_REPLACE, &[], &[]],
             Self::Extensions => [EXTENSION_LIST, &[], &[]],
+            Self::ResidentView => [RESIDENT_VIEW, &[], &[]],
             Self::ScreenExport => [SCREEN_EXPORT, &[], &[]],
             Self::ScreenReplace => [SCREEN_REPLACE, &[], &[]],
             Self::Calculator => [CALCULATOR_HELP, &[], &[]],
@@ -1532,6 +1539,7 @@ const CODE_MORE: &[Entry] = &[
 const VIEW_FALLBACKS: &[Entry] = &[
     key("D in Help", "List the differences from HIEW 8.63"),
     key("Alt-A", "Show offset, address, RVA and section together"),
+    key("Alt-D", "Compare this file with another one"),
     key("Ctrl-., . in Help", "Start or stop macro recording"),
     key("Ctrl--, - in Help", "Open the nine macro slots"),
     key("Alt-B", "Switch the sound of red windows"),
@@ -1705,6 +1713,21 @@ const PATCH_REVIEW: &[Entry] = &[
         "Navigation visits the preceding surviving byte",
     ),
     key("Empty result", "Navigation visits position zero"),
+];
+
+const COMPARE: &[Entry] = &[
+    key(
+        "Arrows, PgUp / PgDn",
+        "Move in both files, or in one after F3",
+    ),
+    key("Home / End", "Go to the start or the end of the file"),
+    key("Tab", "Put the cursor into the other file"),
+    key("Enter", "Go to this place in the editor"),
+    key(
+        "Escape",
+        "Return to the editor; Alt-D opens the comparison again",
+    ),
+    Entry::Text("To pair bytes at other offsets, press F3, move each file, and press F4."),
 ];
 
 const PATCH_GROUPS: &[Entry] = &[
@@ -1948,6 +1971,14 @@ const BLOCK_WRITE_FORMAT: &[Entry] = &[
 const BLOCK_WRITE_REPLACE: &[Entry] = &[
     key("Enter", "Confirm the update to the existing destination"),
     key("Escape", "Cancel the block export"),
+];
+
+const RESIDENT_VIEW: &[Entry] = &[
+    key("Enter", "Go to the bytes of the selected row or cell"),
+    key("Tab, Escape", "Return to the editor; Tab comes back here"),
+    key("Left / Right", "Select a part of the row, or scroll it"),
+    key("Letters", "Keys of the extension itself"),
+    key("Escape in the editor", "Close this view"),
 ];
 
 const EXTENSION_LIST: &[Entry] = &[
