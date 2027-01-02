@@ -8,6 +8,9 @@ on:
       - 'crates/hiewbie/src/hem_run.rs'
       - 'examples/hem-modules/**'
       - 'experiments/hem-rebuild/**'
+      - 'examples/native-plugin/**'
+      - 'crates/hiewbie/src/native_plugin.rs'
+      - 'scripts/replay_native_sdk.py'
       - 'scripts/replay_rebuilt_hem.py'
   workflow_dispatch:
 
@@ -62,6 +65,7 @@ jobs:
           cargo build --locked --target "$TARGET" -p hiewbie
           python3 scripts/replay_rebuilt_hem.py --binary "target/$TARGET/debug/hiewbie" \
             --xorblock target/XorBlock.zip
+          python3 scripts/replay_native_sdk.py --binary "target/$TARGET/debug/hiewbie"
       - name: Compile and run the native Windows DLL
         if: runner.os == 'Windows'
         shell: pwsh
@@ -84,6 +88,8 @@ jobs:
           cargo build --locked --target %TARGET% -p hiewbie
           if errorlevel 1 exit /b 1
           python scripts/replay_rebuilt_hem.py --binary target/%TARGET%/debug/hiewbie.exe --xorblock target/XorBlock.zip
+          if errorlevel 1 exit /b 1
+          python scripts/replay_native_sdk.py --binary target/%TARGET%/debug/hiewbie.exe
           if errorlevel 1 exit /b 1
           '@ | Set-Content -Encoding ascii target\hem-rebuild.cmd
           cmd.exe /d /c target\hem-rebuild.cmd

@@ -1,0 +1,474 @@
+{
+ "x86_64/check_key": {
+  "file": "x86_64.elf",
+  "sha256": "8ed5d9a79836673883f0dae21ca70b404cf59c502e0bdd1f4b221a71f92f7fc3",
+  "function": "f1",
+  "cursor": 536,
+  "facts": {
+   "expected": {
+    "offset": 517,
+    "length": 7,
+    "text": "One side of the comparison is a constant text in the program"
+   },
+   "load": {
+    "offset": 524,
+    "length": 10,
+    "text": "The other side is read from the first argument, one byte at a time"
+   },
+   "compare": {
+    "offset": 534,
+    "length": 2,
+    "text": "The flags come from comparing one byte of each side"
+   },
+   "yes": {
+    "offset": 542,
+    "length": 6,
+    "text": "Equal texts give 1"
+   },
+   "no": {
+    "offset": 548,
+    "length": 3,
+    "text": "A difference gives 0"
+   },
+   "text": {
+    "offset": 551,
+    "length": 12,
+    "text": "The constant text is HB-2027-KEY"
+   }
+  },
+  "unknown": []
+ },
+ "x86_64/sum_table": {
+  "file": "x86_64.elf",
+  "sha256": "8ed5d9a79836673883f0dae21ca70b404cf59c502e0bdd1f4b221a71f92f7fc3",
+  "function": "f2",
+  "cursor": 586,
+  "facts": {
+   "start": {
+    "offset": 564,
+    "length": 9,
+    "text": "The sum begins at 0 and the pointer at a table in the program"
+   },
+   "count": {
+    "offset": 573,
+    "length": 5,
+    "text": "The loop runs 5 times"
+   },
+   "add": {
+    "offset": 578,
+    "length": 6,
+    "text": "Each round adds one 32-bit number"
+   },
+   "flags": {
+    "offset": 584,
+    "length": 2,
+    "text": "The branch tests the counter that the line before decreases"
+   },
+   "data": {
+    "offset": 592,
+    "length": 20,
+    "text": "The table has 3, 5, 8, 13 and 21"
+   }
+  },
+  "unknown": []
+ },
+ "x86_64/dispatch": {
+  "file": "x86_64.elf",
+  "sha256": "8ed5d9a79836673883f0dae21ca70b404cf59c502e0bdd1f4b221a71f92f7fc3",
+  "function": "f3",
+  "cursor": 631,
+  "facts": {
+   "bound": {
+    "offset": 612,
+    "length": 5,
+    "text": "Arguments above 2 take another way"
+   },
+   "base": {
+    "offset": 617,
+    "length": 7,
+    "text": "The base is a table in the program"
+   },
+   "entry": {
+    "offset": 624,
+    "length": 7,
+    "text": "The target is the base plus an entry that the argument selects"
+   },
+   "table": {
+    "offset": 660,
+    "length": 12,
+    "text": "The table has three entries"
+   }
+  },
+  "unknown": [
+   "target"
+  ]
+ },
+ "x86_64/open_log": {
+  "file": "x86_64.elf",
+  "sha256": "8ed5d9a79836673883f0dae21ca70b404cf59c502e0bdd1f4b221a71f92f7fc3",
+  "function": "f4",
+  "cursor": 690,
+  "facts": {
+   "name": {
+    "offset": 676,
+    "length": 7,
+    "text": "The first argument of the call is an address in the program"
+   },
+   "mode": {
+    "offset": 683,
+    "length": 7,
+    "text": "The second argument of the call is an address in the program"
+   },
+   "check": {
+    "offset": 695,
+    "length": 5,
+    "text": "The code after the call handles a null result"
+   },
+   "store": {
+    "offset": 700,
+    "length": 4,
+    "text": "The result is kept in an object at offset 24"
+   },
+   "name_text": {
+    "offset": 721,
+    "length": 19,
+    "text": "The name is /var/log/agent.log"
+   },
+   "mode_text": {
+    "offset": 740,
+    "length": 3,
+    "text": "The mode is ab, so the file is opened to append"
+   }
+  },
+  "unknown": []
+ },
+ "x86_64/far_value": {
+  "file": "x86_64.elf",
+  "sha256": "8ed5d9a79836673883f0dae21ca70b404cf59c502e0bdd1f4b221a71f92f7fc3",
+  "function": "f5",
+  "cursor": 857,
+  "facts": {
+   "mask": {
+    "offset": 744,
+    "length": 6,
+    "text": "The mask is the constant 5Ah, set at the start of the function"
+   },
+   "load": {
+    "offset": 854,
+    "length": 3,
+    "text": "The other operand is a byte of the first argument"
+   },
+   "store": {
+    "offset": 860,
+    "length": 3,
+    "text": "The result replaces that byte"
+   }
+  },
+  "unknown": []
+ },
+ "x86_64/over_data": {
+  "file": "x86_64.elf",
+  "sha256": "8ed5d9a79836673883f0dae21ca70b404cf59c502e0bdd1f4b221a71f92f7fc3",
+  "function": "f6",
+  "cursor": 875,
+  "facts": {
+   "jump": {
+    "offset": 864,
+    "length": 2,
+    "text": "The function jumps over bytes that are no code"
+   },
+   "value": {
+    "offset": 873,
+    "length": 2,
+    "text": "The shifted value is the first argument"
+   }
+  },
+  "unknown": []
+ },
+ "x86_64/unknown_call": {
+  "file": "x86_64.elf",
+  "sha256": "8ed5d9a79836673883f0dae21ca70b404cf59c502e0bdd1f4b221a71f92f7fc3",
+  "function": "f7",
+  "cursor": 888,
+  "facts": {
+   "object": {
+    "offset": 880,
+    "length": 3,
+    "text": "The table of functions comes from the first field of the first argument"
+   },
+   "argument": {
+    "offset": 883,
+    "length": 5,
+    "text": "The second argument is 7"
+   }
+  },
+  "unknown": [
+   "target"
+  ]
+ },
+ "x86_64/large": {
+  "file": "x86_64.elf",
+  "sha256": "8ed5d9a79836673883f0dae21ca70b404cf59c502e0bdd1f4b221a71f92f7fc3",
+  "function": "f8",
+  "cursor": 2348,
+  "facts": {
+   "key": {
+    "offset": 892,
+    "length": 4,
+    "text": "The subtracted value is the field at offset 8 of the first argument, read at the start"
+   },
+   "check": {
+    "offset": 2339,
+    "length": 6,
+    "text": "The code is skipped when the field at offset 12 is below that value"
+   },
+   "store": {
+    "offset": 2351,
+    "length": 3,
+    "text": "The result replaces the number that the third argument points to"
+   },
+   "short": {
+    "offset": 2355,
+    "length": 6,
+    "text": "The other way returns -1"
+   }
+  },
+  "unknown": []
+ },
+ "aarch64/check_key": {
+  "file": "aarch64.elf",
+  "sha256": "527d3ae27a9c29fafbc16089af7b134e6c52a8a9a731e4eed20b5911bbc7bf8a",
+  "function": "f1",
+  "cursor": 532,
+  "facts": {
+   "expected": {
+    "offset": 516,
+    "length": 4,
+    "text": "One side of the comparison is a constant text in the program"
+   },
+   "load": {
+    "offset": 520,
+    "length": 8,
+    "text": "The other side is read from the first argument, one byte at a time"
+   },
+   "compare": {
+    "offset": 528,
+    "length": 4,
+    "text": "The flags come from comparing one byte of each side"
+   },
+   "yes": {
+    "offset": 540,
+    "length": 8,
+    "text": "Equal texts give 1"
+   },
+   "no": {
+    "offset": 548,
+    "length": 8,
+    "text": "A difference gives 0"
+   },
+   "text": {
+    "offset": 556,
+    "length": 12,
+    "text": "The constant text is HB-2027-KEY"
+   }
+  },
+  "unknown": []
+ },
+ "aarch64/sum_table": {
+  "file": "aarch64.elf",
+  "sha256": "527d3ae27a9c29fafbc16089af7b134e6c52a8a9a731e4eed20b5911bbc7bf8a",
+  "function": "f2",
+  "cursor": 592,
+  "facts": {
+   "start": {
+    "offset": 568,
+    "length": 8,
+    "text": "The sum begins at 0 and the pointer at a table in the program"
+   },
+   "count": {
+    "offset": 576,
+    "length": 4,
+    "text": "The loop runs 5 times"
+   },
+   "add": {
+    "offset": 580,
+    "length": 8,
+    "text": "Each round adds one 32-bit number"
+   },
+   "flags": {
+    "offset": 588,
+    "length": 4,
+    "text": "The branch tests the counter that the line before decreases"
+   },
+   "data": {
+    "offset": 600,
+    "length": 20,
+    "text": "The table has 3, 5, 8, 13 and 21"
+   }
+  },
+  "unknown": []
+ },
+ "aarch64/dispatch": {
+  "file": "aarch64.elf",
+  "sha256": "527d3ae27a9c29fafbc16089af7b134e6c52a8a9a731e4eed20b5911bbc7bf8a",
+  "function": "f3",
+  "cursor": 640,
+  "facts": {
+   "bound": {
+    "offset": 620,
+    "length": 8,
+    "text": "Arguments above 2 take another way"
+   },
+   "base": {
+    "offset": 628,
+    "length": 4,
+    "text": "The base is a table in the program"
+   },
+   "entry": {
+    "offset": 632,
+    "length": 8,
+    "text": "The target is the base plus an entry that the argument selects"
+   },
+   "table": {
+    "offset": 676,
+    "length": 12,
+    "text": "The table has three entries"
+   }
+  },
+  "unknown": [
+   "target"
+  ]
+ },
+ "aarch64/open_log": {
+  "file": "aarch64.elf",
+  "sha256": "527d3ae27a9c29fafbc16089af7b134e6c52a8a9a731e4eed20b5911bbc7bf8a",
+  "function": "f4",
+  "cursor": 700,
+  "facts": {
+   "name": {
+    "offset": 692,
+    "length": 4,
+    "text": "The first argument of the call is an address in the program"
+   },
+   "mode": {
+    "offset": 696,
+    "length": 4,
+    "text": "The second argument of the call is an address in the program"
+   },
+   "check": {
+    "offset": 704,
+    "length": 4,
+    "text": "The code after the call handles a null result"
+   },
+   "store": {
+    "offset": 708,
+    "length": 4,
+    "text": "The result is kept in an object at offset 24"
+   },
+   "name_text": {
+    "offset": 736,
+    "length": 19,
+    "text": "The name is /var/log/agent.log"
+   },
+   "mode_text": {
+    "offset": 755,
+    "length": 3,
+    "text": "The mode is ab, so the file is opened to append"
+   }
+  },
+  "unknown": []
+ },
+ "aarch64/far_value": {
+  "file": "aarch64.elf",
+  "sha256": "527d3ae27a9c29fafbc16089af7b134e6c52a8a9a731e4eed20b5911bbc7bf8a",
+  "function": "f5",
+  "cursor": 920,
+  "facts": {
+   "mask": {
+    "offset": 760,
+    "length": 4,
+    "text": "The mask is the constant 5Ah, set at the start of the function"
+   },
+   "load": {
+    "offset": 916,
+    "length": 4,
+    "text": "The other operand is a byte of the first argument"
+   },
+   "store": {
+    "offset": 924,
+    "length": 4,
+    "text": "The result replaces that byte"
+   }
+  },
+  "unknown": []
+ },
+ "aarch64/over_data": {
+  "file": "aarch64.elf",
+  "sha256": "527d3ae27a9c29fafbc16089af7b134e6c52a8a9a731e4eed20b5911bbc7bf8a",
+  "function": "f6",
+  "cursor": 948,
+  "facts": {
+   "jump": {
+    "offset": 932,
+    "length": 4,
+    "text": "The function jumps over bytes that are no code"
+   },
+   "value": {
+    "offset": 944,
+    "length": 4,
+    "text": "The shifted value is the first argument"
+   }
+  },
+  "unknown": []
+ },
+ "aarch64/unknown_call": {
+  "file": "aarch64.elf",
+  "sha256": "527d3ae27a9c29fafbc16089af7b134e6c52a8a9a731e4eed20b5911bbc7bf8a",
+  "function": "f7",
+  "cursor": 972,
+  "facts": {
+   "object": {
+    "offset": 960,
+    "length": 4,
+    "text": "The table of functions comes from the first field of the first argument"
+   },
+   "argument": {
+    "offset": 964,
+    "length": 8,
+    "text": "The second argument is 7"
+   }
+  },
+  "unknown": [
+   "target"
+  ]
+ },
+ "aarch64/large": {
+  "file": "aarch64.elf",
+  "sha256": "527d3ae27a9c29fafbc16089af7b134e6c52a8a9a731e4eed20b5911bbc7bf8a",
+  "function": "f8",
+  "cursor": 2208,
+  "facts": {
+   "key": {
+    "offset": 984,
+    "length": 4,
+    "text": "The subtracted value is the field at offset 8 of the first argument, read at the start"
+   },
+   "check": {
+    "offset": 2192,
+    "length": 12,
+    "text": "The code is skipped when the field at offset 12 is below that value"
+   },
+   "store": {
+    "offset": 2212,
+    "length": 4,
+    "text": "The result replaces the number that the third argument points to"
+   },
+   "short": {
+    "offset": 2224,
+    "length": 8,
+    "text": "The other way returns -1"
+   }
+  },
+  "unknown": []
+ }
+}
