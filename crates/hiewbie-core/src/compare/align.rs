@@ -402,7 +402,7 @@ fn longest_chain(matches: &[Match]) -> Vec<Match> {
             if total.0 > best[at].0 {
                 best[at] = total;
             }
-            at += at & at.wrapping_neg();
+            at += at.isolate_lowest_one();
         }
     }
     let mut chain = Vec::new();

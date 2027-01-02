@@ -18,12 +18,15 @@ fn noise(seed: u64, length: usize) -> Vec<u8> {
     bytes.take(length).collect()
 }
 
+/// The kind of a difference, both offsets and the length.
+type Found = (PartKind, u64, u64, u64);
+
 /// The anchors and the differences that they leave. All budgets have to agree.
 fn aligned(
     left: &[u8],
     right: &[u8],
     given: &[(u64, u64)],
-) -> (Aligned, Vec<(u64, u64)>, Vec<(PartKind, u64, u64, u64)>) {
+) -> (Aligned, Vec<(u64, u64)>, Vec<Found>) {
     let mut start = Alignment::new(left.len() as u64, right.len() as u64);
     for &(left, right) in given {
         start.set(Anchor { left, right }).unwrap();
