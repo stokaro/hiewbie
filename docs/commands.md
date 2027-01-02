@@ -5920,6 +5920,12 @@ runs the program.
 In both, Enter goes to the bytes of a field. A parser that stops early keeps the fields
 before that place and says `Incomplete`.
 
+### Detect It Easy
+
+The plugin [`detect-it-easy`](../plugins/detect-it-easy/README.md) runs `diec`, the command line program of an installed
+Detect It Easy, after a question. It shows the compiler, packer and protector that the program finds, and Enter goes to the parts of the
+file, such as an overlay. Findings with `(Heur)` are guesses. [Why it is not a part of hiewbie](adr/0022-detect-it-easy.md)
+
 ### Python scripts
 
 Two plugins run a Python script of yours on the open file. The editor asks before it starts `python3`.

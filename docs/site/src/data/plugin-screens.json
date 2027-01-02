@@ -45,6 +45,15 @@
     "imageSha256": "18902b93e0bed3d34bc23ee56d0281b9ddfbab7d1df77155dab1c44a356e6a90"
   },
   {
+    "id": "detect-it-easy",
+    "caption": "The parts of a made-up file with the findings of a stand-in for diec.",
+    "width": 888,
+    "height": 733,
+    "version": "hiewbie 0.3.0 (6f93f58be3)",
+    "hxeSha256": "a2eefbd406f9401b84d7516631b9d5cfd2be2b4f63b35d3f13ea2309f0fa5fcc",
+    "imageSha256": "86329ca287803731fdb40ee70e20c9bc6fd2cc3ed7c1e6422b75bed22d009773"
+  },
+  {
     "id": "ebc",
     "caption": "The EFI Byte Code decoder shows instructions from a small generated code sample.",
     "width": 888,

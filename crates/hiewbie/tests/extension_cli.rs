@@ -1623,6 +1623,62 @@ fn an_external_parser_gives_fields_by_the_same_contract() {
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn detect_it_easy_shows_its_findings_and_the_parts_of_the_file() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    fs::write(root.join("toy.exe"), b"MZ......OVERLAY text").unwrap();
+    fs::write(root.join("base.exe"), b"BASE").unwrap();
+    let module = plugin("detect-it-easy/detect-it-easy.hxe");
+    let programs = std::iter::once(plugin("detect-it-easy/tests"));
+    let path = std::env::var_os("PATH").unwrap();
+    let with = std::env::join_paths(programs.chain(std::env::split_paths(&path))).unwrap();
+    let run = |path: &std::ffi::OsStr, more: &[&str]| {
+        let arguments = ["--run-extension", module.to_str().unwrap(), "--json"];
+        command(root, &[&arguments[..], more].concat())
+            .env("PATH", path)
+            .output()
+            .unwrap()
+    };
+    let allowed = ["--extension-allow", "diec"];
+    let json = report(&run(&with, &["toy.exe"]));
+    assert_eq!(json["message"], "diec was not allowed to run");
+    assert_eq!(json["view"].as_array().unwrap().len(), 0);
+
+    let json = report(&run(&with, &[&allowed[..], &["toy.exe"]].concat()));
+    let rows = json["view"].as_array().unwrap();
+    let texts: Vec<_> = rows
+        .iter()
+        .map(|row| row["text"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        texts,
+        [
+            "PE32",
+            "  Linker: Toy Linker(1.0)",
+            "  Binary in Overlay",
+            "    Format: text of toy.exe"
+        ]
+    );
+    assert_eq!(rows[2]["target"], json!({"offset": "8", "length": "12"}));
+    assert_eq!(json["message"], "2 findings");
+    let deep = ["--extension-argument", "scan=Deep and heuristic", "toy.exe"];
+    let json = report(&run(&with, &[&allowed[..], &deep].concat()));
+    assert_eq!(json["message"], "3 findings, 1 of them guesses");
+    // The program explains a problem in its own words and ends with 0.
+    let json = report(&run(&with, &[&allowed[..], &["base.exe"]].concat()));
+    assert_eq!(json["message"], "diec: Cannot load database: /opt/die/db");
+    let json = report(&run(
+        root.as_os_str(),
+        &[&allowed[..], &["toy.exe"]].concat(),
+    ));
+    assert_eq!(
+        json["message"],
+        "diec is not in PATH, or it did not end by itself"
+    );
+}
+
 #[test]
 fn a_python_script_makes_a_file_and_changes_a_copy() {
     let python = ["python3", "py"].iter().any(|name| {
