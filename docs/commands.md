@@ -6322,6 +6322,19 @@ from the cursor without a mark. It includes pending edits. The result appears
 in the catalog's Info window. **Esc** closes it or stops a running invocation.
 [ABI, build commands and example](../examples/native-plugin/README.md)
 
+### HEM modules built from source
+
+The source of a HEM module can be built for the system of the editor with
+[`hem.h`](../crates/hiewbie-native-plugin/include/hem.h). Put the library (`.so`, `.dylib` or `.dll`) into the
+folder for HEM modules. F11 lists it as `HEM · Rebuilt`, and `--run-hem` takes its path. A library of the
+folder without the export `Hem_Load` is not listed. Messages, menus, input, the block, names, colors and the
+edit that it proposes work as for an original module. Such a module needs no helper and no interpreter.
+
+It runs in a process of the editor with your rights, which does not contain it, so the first run asks like
+for an original module on Windows. A crash ends only that process and leaves the document as it is. These modules
+do not see each other through Hem2Hem. [Build commands, examples and the changes that a source
+needs](../examples/hem-modules/README.md)
+
 ### Original HEM modules
 
 In the Windows x64 and ARM64 editors, F11 lists the `.hem` files of the `Hem` folder next to

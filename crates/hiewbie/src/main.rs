@@ -2566,6 +2566,11 @@ fn main() -> ExitCode {
         .is_some()
     {
         native_plugin::worker(args)
+    } else if args
+        .next_if(|argument| argument == hiewbie_native_plugin::hem::WORKER)
+        .is_some()
+    {
+        native_plugin::hem_worker(args)
     } else {
         run_invocation(parse_args(args))
     };

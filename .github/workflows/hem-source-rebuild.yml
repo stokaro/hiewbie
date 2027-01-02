@@ -4,8 +4,11 @@ on:
   pull_request:
     paths:
       - '.github/workflows/hem-source-rebuild.yml'
-      - 'crates/hiewbie-native-plugin/src/loader.rs'
+      - 'crates/hiewbie-native-plugin/**'
+      - 'crates/hiewbie/src/hem_run.rs'
+      - 'examples/hem-modules/**'
       - 'experiments/hem-rebuild/**'
+      - 'scripts/replay_rebuilt_hem.py'
   workflow_dispatch:
 
 permissions:
@@ -56,6 +59,9 @@ jobs:
           python3 experiments/hem-rebuild/replay.py --allow-native-execution \
             target/XorBlock.zip "target/$TARGET/debug/hiewbie-hem-rebuild-probe" |
             tee target/hem-rebuild.json
+          cargo build --locked --target "$TARGET" -p hiewbie
+          python3 scripts/replay_rebuilt_hem.py --binary "target/$TARGET/debug/hiewbie" \
+            --xorblock target/XorBlock.zip
       - name: Compile and run the native Windows DLL
         if: runner.os == 'Windows'
         shell: pwsh
@@ -75,6 +81,10 @@ jobs:
           python experiments/hem-rebuild/replay.py --allow-native-execution target/XorBlock.zip target/%TARGET%/debug/hiewbie-hem-rebuild-probe.exe > target/hem-rebuild.json
           if errorlevel 1 exit /b 1
           type target\hem-rebuild.json
+          cargo build --locked --target %TARGET% -p hiewbie
+          if errorlevel 1 exit /b 1
+          python scripts/replay_rebuilt_hem.py --binary target/%TARGET%/debug/hiewbie.exe --xorblock target/XorBlock.zip
+          if errorlevel 1 exit /b 1
           '@ | Set-Content -Encoding ascii target\hem-rebuild.cmd
           cmd.exe /d /c target\hem-rebuild.cmd
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

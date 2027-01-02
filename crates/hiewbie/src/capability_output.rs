@@ -52,6 +52,28 @@ const NATIVE_SAVE: Capability<'static> = Capability {
     ],
 };
 
+const NATIVE_REBUILT_HEM: Capability<'static> = Capability {
+    id: "extensions.hem-source",
+    category: Category::Extensions,
+    status: Status::Limited,
+    backend: Some(Backend {
+        name: "hiewbie",
+        version: env!("CARGO_PKG_VERSION"),
+    }),
+    modes: &[],
+    byte_orders: &[],
+    limitations: &[
+        "Runs HEM modules that were built from source for this system with the header of hiewbie, from F11 and --run-hem.",
+        "A module has the rights of the user. Its process does not contain it.",
+        "The modules do not see each other through Hem2Hem, and the browser build runs none.",
+    ],
+    evidence: &[
+        "examples/hem-modules/README.md",
+        "crates/hiewbie-native-plugin/tests/rebuilt_hem.rs",
+        "scripts/replay_rebuilt_hem.py",
+    ],
+};
+
 const NATIVE_ARCHIVES: Capability<'static> = Capability {
     id: "format.archive",
     category: Category::Format,
@@ -322,6 +344,9 @@ pub(super) fn write(json: bool, output: &mut impl Write) -> io::Result<()> {
     registry.register(NATIVE_SAVE).map_err(io::Error::other)?;
     registry
         .register(NATIVE_ANNOTATIONS)
+        .map_err(io::Error::other)?;
+    registry
+        .register(NATIVE_REBUILT_HEM)
         .map_err(io::Error::other)?;
     registry
         .register(NATIVE_ARCHIVES)

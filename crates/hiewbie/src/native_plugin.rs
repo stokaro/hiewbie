@@ -26,6 +26,14 @@ pub(crate) fn is_library(path: &Path) -> bool {
         })
 }
 
+/// Whether the file is a HEM module that was built for this kind of system.
+/// An original module is a 32-bit Windows DLL, whatever its name is.
+pub(crate) fn is_rebuilt_hem(bytes: &[u8]) -> bool {
+    let original = hiewbie_hem::imports::read(bytes)
+        .is_ok_and(|image| image.machine == hiewbie_hem::imports::MACHINE_I386);
+    !original && hiewbie_native_plugin::hem::is_module(bytes)
+}
+
 pub(crate) struct Prepared {
     directory: TempDir,
     library: PathBuf,
@@ -132,6 +140,21 @@ impl Run {
         }
         Ok(Some(report))
     }
+}
+
+/// Serve one rebuilt HEM module over the standard streams, which the module
+/// itself does not get.
+pub(crate) fn hem_worker(mut args: impl Iterator<Item = OsString>) -> Result<(), String> {
+    let (Some(grant), Some(path), None) = (args.next(), args.next(), args.next()) else {
+        return Err("The HEM worker requires explicit authorization and a module path".into());
+    };
+    if grant != AUTHORIZE {
+        return Err("The HEM worker requires explicit authorization".into());
+    }
+    let (input, output) = hiewbie_native_plugin::hem::take_standard_streams()
+        .map_err(|error| format!("The HEM worker has no pipes: {error}"))?;
+    hiewbie_native_plugin::hem::serve(Path::new(&path), input, output)
+        .map_err(|error| error.to_string())
 }
 
 pub(crate) fn worker(mut args: impl Iterator<Item = OsString>) -> Result<(), String> {

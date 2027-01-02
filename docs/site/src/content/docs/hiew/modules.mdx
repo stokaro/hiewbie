@@ -15,6 +15,8 @@ A HEM module is a Windows library for 32-bit x86. hiewbie runs the original file
 | macOS, Linux, FreeBSD | In an interpreter that has a small part of Windows. A module cannot open windows of its own, start programs or reach your other files |
 | Browser | Modules do not run. Use a [plugin](/plugins/) |
 
+When you have the source of a module, you can also [build it for your system](#build-a-module-from-source).
+
 The tests of the table below ran on Windows x64 and on macOS. Windows ARM64 uses the same 32-bit program, and a test there ran
 XorBlock and PeEntryPointHere. Linux and FreeBSD have the same interpreter as macOS, and there is no test of each module on
 them.
@@ -55,6 +57,14 @@ Another version of a module can behave in another way. The tested versions, with
 [list of modules](https://github.com/stokaro/hiewbie/blob/main/docs/evidence/hem/corpus.json) and, for the runs on a Windows
 desktop, in [these results](https://github.com/stokaro/hiewbie/tree/main/docs/evidence/hem/windows-qualification). SECTOR needs
 the rights of an administrator. A module that is not in the table may work too: try it on a copy of your file.
+
+## Build a module from source
+
+A module built with the [header of hiewbie](https://github.com/stokaro/hiewbie/blob/main/crates/hiewbie-native-plugin/include/hem.h)
+is a library for your system. Put it into the same folder. <kbd>F11</kbd> calls it **Rebuilt**, and it needs no interpreter. It has
+your rights on every system, so run only a module that you trust. The
+[guide](https://github.com/stokaro/hiewbie/blob/main/examples/hem-modules/README.md) has the commands, two examples and the changes that
+a source needs.
 
 When nothing fits, [write a plugin](/plugins/first/). It runs on every system and in the browser. The
 [comparison](https://github.com/stokaro/hiewbie/blob/main/docs/extension-coverage.md) says what a plugin can do that a HEM
