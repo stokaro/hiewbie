@@ -1,0 +1,78 @@
+{
+  "check_key": {
+    "facts": {
+      "expected": "One side of the comparison is a constant text in the program",
+      "load": "The other side is read from the first argument, one byte at a time",
+      "compare": "The flags come from comparing one byte of each side",
+      "yes": "Equal texts give 1",
+      "no": "A difference gives 0",
+      "text": "The constant text is HB-2027-KEY"
+    },
+    "unknown": []
+  },
+  "sum_table": {
+    "facts": {
+      "start": "The sum begins at 0 and the pointer at a table in the program",
+      "count": "The loop runs 5 times",
+      "add": "Each round adds one 32-bit number",
+      "flags": "The branch tests the counter that the line before decreases",
+      "data": "The table has 3, 5, 8, 13 and 21"
+    },
+    "unknown": []
+  },
+  "dispatch": {
+    "facts": {
+      "bound": "Arguments above 2 take another way",
+      "base": "The base is a table in the program",
+      "entry": "The target is the base plus an entry that the argument selects",
+      "table": "The table has three entries"
+    },
+    "unknown": [
+      "target"
+    ]
+  },
+  "open_log": {
+    "facts": {
+      "name": "The first argument of the call is an address in the program",
+      "mode": "The second argument of the call is an address in the program",
+      "check": "The code after the call handles a null result",
+      "store": "The result is kept in an object at offset 24",
+      "name_text": "The name is /var/log/agent.log",
+      "mode_text": "The mode is ab, so the file is opened to append"
+    },
+    "unknown": []
+  },
+  "far_value": {
+    "facts": {
+      "mask": "The mask is the constant 5Ah, set at the start of the function",
+      "load": "The other operand is a byte of the first argument",
+      "store": "The result replaces that byte"
+    },
+    "unknown": []
+  },
+  "over_data": {
+    "facts": {
+      "jump": "The function jumps over bytes that are no code",
+      "value": "The shifted value is the first argument"
+    },
+    "unknown": []
+  },
+  "unknown_call": {
+    "facts": {
+      "object": "The table of functions comes from the first field of the first argument",
+      "argument": "The second argument is 7"
+    },
+    "unknown": [
+      "target"
+    ]
+  },
+  "large": {
+    "facts": {
+      "key": "The subtracted value is the field at offset 8 of the first argument, read at the start",
+      "check": "The code is skipped when the field at offset 12 is below that value",
+      "store": "The result replaces the number that the third argument points to",
+      "short": "The other way returns -1"
+    },
+    "unknown": []
+  }
+}
