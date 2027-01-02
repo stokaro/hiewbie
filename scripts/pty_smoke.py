@@ -12861,6 +12861,71 @@ def claiming_plugins(binary: Path, directory: Path) -> None:
         session.finish(check_shell=True)
 
 
+def rebuilt_hem_modules(binary: Path, directory: Path) -> None:
+    """Run HEM modules that the C compiler of this system built from source with F11."""
+    compiler = shutil.which("cc")
+    if compiler is None:
+        print("SKIP: rebuilt HEM modules need a C compiler")
+        return
+    root = Path(__file__).resolve().parents[1]
+    modules = directory / "Hem"
+    modules.mkdir(parents=True)
+    library = modules / "xor-mask.so"
+    subprocess.run(
+        [compiler, "-std=c11", "-shared", "-fPIC", "-I", root / "crates/hiewbie-native-plugin/include",
+         root / "examples/hem-modules/xor-mask.c", "-o", library],
+        check=True, timeout=60,
+    )
+    # A library without the export of a module is not listed.
+    other = directory / "other.c"
+    other.write_text("int other(void) { return 1; }\n")
+    subprocess.run([compiler, "-shared", "-fPIC", other, "-o", modules / "other.so"], check=True, timeout=60)
+    config = directory / "config" / "hiewbie"
+    config.mkdir(parents=True)
+    (config / "settings.json").write_text(json.dumps({
+        "version": 1, "active": "modules",
+        "profiles": {"modules": {"hem_directory": str(modules)}},
+    }))
+    environment = {"XDG_CONFIG_HOME": str(directory / "config"), "HIEWBIE_HEM_HOST": str(directory / "no-helper")}
+    source = bytes(range(64))
+    path = directory / "input.bin"
+    path.write_bytes(source)
+    expected = bytearray(source)
+    for index in range(4, 9):
+        expected[index] ^= (0xA5, 0x5A)[(index - 4) % 2]
+
+    def start(session: PtySession) -> None:
+        session.send(RIGHT * 4 + b"*" + RIGHT * 4 + b"*", "Mark five bytes")
+        session.send(F11, "Open the modules", expect_output=b"Extensions")
+        listed = session.wait_for_screen("xor-mask.so", "the rebuilt module is not in the list")
+        if listed.contains("other.so"):
+            session.fail("the list has a library that is no module")
+        session.send(DOWN * 2 + b"\r", "Run the module")
+
+    with PtySession(binary, path, "run a rebuilt HEM module", editor_options=("--mode", "hex"),
+                    editor_environment=environment) as session:
+        start(session)
+        question = session.wait_for_screen("It was built for this system", "the module ran without a question")
+        if not question.contains(hashlib.sha256(library.read_bytes()).hexdigest()):
+            session.fail("the question does not identify the module")
+        session.send(ESC, "Refuse it")
+        session.expect_file(source)
+        session.send(ESC, "Close the list")
+        session.send(F11 + DOWN * 2 + b"\r", "Ask again")
+        session.wait_for_screen("It was built for this system", "the second run did not ask")
+        session.send(F5, "Allow this run")
+        session.wait_for_screen("XOR mask", "the module did not ask for the mask")
+        session.send(b"A55A\r", "Give the mask")
+        session.wait_for_screen("Proposed edit: -5 +5 bytes in 1 range", "the changes are not shown")
+        session.send(F5, "Apply the changes")
+        session.wait_for_screen("A1 5F A3 5D-AD", "the changes are not in the edit")
+        session.expect_file(source)
+        session.send(F9, "Save them", commit_path=path)
+        session.expect_file(bytes(expected))
+        session.send(ESC, "Exit", expect_exit=True)
+        session.finish(check_shell=True)
+
+
 def z80_program(binary: Path, directory: Path) -> None:
     """Choose the decoder and base of a CP/M program, follow its code and return."""
     # JP 0105h over data, CALL 1234h outside the file and a load of the data, then
@@ -14509,6 +14574,7 @@ def main() -> int:
             print("PASS: DOS load/overlay navigation, x86-16 entry/branch, and exact relocation word save")
             claiming_plugins(binary, root / "claiming-plugins")
             print("PASS: an installed plugin shows its map and code on the first screen of a cartridge")
+            rebuilt_hem_modules(binary, root / "rebuilt-hem-modules")
             z80_program(binary, root / "z80-program")
             print("PASS: Z80 and 8080 rows of a raw program at its base, the jump, return and a target outside the file")
             mcs51_program(binary, root / "mcs51-program")

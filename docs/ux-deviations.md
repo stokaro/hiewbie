@@ -4047,6 +4047,20 @@ for EXT-003 and EXT-004 under [#253](https://github.com/stokaro/hiewbie/issues/2
 each run and Info shows the result. HIEW 8.63 lists only HEM modules.
 *Why:* Native code runs with your OS permissions.
 
+### F11-15
+
+**Pending**, for [#253](https://github.com/stokaro/hiewbie/issues/253). HIEW 8.63 lists the `.hem` files of its folder.
+Hiewbie also lists a library of that folder that is a module built from source for this system. The row and
+its run are those of an original module:
+
+```text
+ •  xor-mask.so (HEM · Rebuilt)
+```
+
+The question before the first run says `It was built for this system. A process of its own loads it with your
+rights and does not contain it`. F5 runs it once, Alt+F5 always runs this file, and Esc cancels. Tests: the PTY
+scenario `rebuilt_hem_modules` in [`pty_smoke.py`](../scripts/pty_smoke.py).
+
 ## H21 header comparisons
 
 The owner decided each entry on 2026-12-18 in

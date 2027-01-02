@@ -150,6 +150,14 @@ fn capability_json_preserves_core_entries_and_lists_native_adapters() {
     }
     let position = rows
         .iter()
+        .position(|entry| entry["id"] == "extensions.hem-source")
+        .unwrap();
+    let rebuilt = rows.remove(position);
+    assert_eq!(rebuilt["category"], "extensions");
+    assert_eq!(rebuilt["status"], "limited");
+    assert_eq!(rebuilt["backend"]["name"], "hiewbie");
+    let position = rows
+        .iter()
         .position(|entry| entry["id"] == "format.archive")
         .unwrap();
     let archives = rows.remove(position);
