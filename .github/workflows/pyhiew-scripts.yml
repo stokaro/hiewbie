@@ -1,0 +1,43 @@
+name: PyHiew scripts
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/pyhiew-scripts.yml'
+      - 'plugins/python/**'
+      - 'plugins/python-run/**'
+      - 'scripts/replay_pyhiew_scripts.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PYHIEW_URL: https://github.com/0xeb/pyhiew/releases/download/v0.5.1/pyhiew-v0.5.1.zip
+
+jobs:
+  unchanged:
+    name: PyHiew scripts · ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-22.04, macos-15]
+    env:
+      RUSTUP_TOOLCHAIN: 1.101.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Fetch the pinned scripts
+        run: |
+          mkdir -p target
+          curl --proto '=https' --proto-redir '=https' --fail --location --retry 2 \
+            --max-time 40 --silent --show-error "$PYHIEW_URL" -o target/pyhiew.zip
+      - name: Run them unchanged
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          cargo build --locked -p hiewbie
+          python3 scripts/replay_pyhiew_scripts.py --binary target/debug/hiewbie --archive target/pyhiew.zip

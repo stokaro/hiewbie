@@ -10,9 +10,10 @@ from pathlib import Path
 import struct
 import subprocess
 import tempfile
+import zlib
 
 from hxe import fields
-from pty_smoke import DOWN, F8, F10, bracketed_paste, nes_fixture, write_recording
+from pty_smoke import DOWN, F8, F10, RIGHT, bracketed_paste, nes_fixture, write_recording
 from record_plugin_demos import Demo, ROOT, sha256
 from render_plugin_demo import render_cast
 
@@ -134,6 +135,26 @@ def capture(demo: Demo, manifest: dict[str, list[str]]) -> str:
         demo.press(DOWN, caption, visible="bits = 16")
         demo.finish(escapes=2)
         return caption
+    if plugin in {"python", "python-edit"}:
+        packed = zlib.compress(b"A document inside another file. " * 12)
+        demo.write("save.dat", b"SAVE" + len(packed).to_bytes(4, "little") + packed + b"END.")
+        demo.open("save.dat", editor_options=options)
+        demo.goto(8)
+        demo.press(b"*" + RIGHT * (len(packed) - 1) + b"*", "Mark the packed bytes")
+        script, answers = {"python": ("python/scripts/inflate.py", b""),
+                           "python-edit": ("python-edit/scripts/xor.py", b"DE AD")}[plugin]
+        demo.command(f"extension.{plugin}.run", "Name the script", visible="Script (.py)")
+        demo.press(bracketed_paste(str(ROOT / "plugins" / script).encode()) + b"\t" + answers + b"\r",
+                   "Allow the program", visible="wants to run a program")
+        if plugin == "python":
+            caption = "A script unpacked the marked bytes, and Enter opens them as a document."
+            demo.press(b"y", caption, visible="Open inflated.bin, 384 bytes")
+            demo.finish(escapes=2)
+        else:
+            caption = "The editor shows what the script wants to change, and asks."
+            demo.press(b"y", caption, visible="The script proposes")
+            demo.finish(escapes=3)
+        return caption
     if plugin == "ptx":
         caption = "Enter opens the fill kernel at byte 120h in the PTX source."
         demo.write("samples.ptx", (ROOT / "tests/fixtures/gpu/samples.ptx").read_bytes())
@@ -211,7 +232,7 @@ def main() -> None:
     version = subprocess.check_output([binary, "--version"], text=True).strip()
     catalog = {p.stem for p in (ROOT / "plugins").glob("*/*.hxe")}
     supported = set(CODE) | {"gameboy", "gba", "nes-cartridge", "microcode", "ptx", "cubin", "fatbin", "sass",
-                             "ksy", "parser-output"}
+                             "ksy", "parser-output", "python", "python-edit"}
     if catalog != supported:
         raise ValueError(f"Screenshot fixture coverage differs: missing={catalog-supported}, extra={supported-catalog}")
     selected = set(arguments.plugin) if arguments.plugin else catalog

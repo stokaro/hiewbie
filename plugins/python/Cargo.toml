@@ -1,0 +1,22 @@
+[package]
+name = "hiewbie-python"
+description = "Run a Python script on the open document and show its result"
+version = "1.0.0"
+license = "MIT"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+hiewbie-python-run = { path = "../python-run" }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[workspace]

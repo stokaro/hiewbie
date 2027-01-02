@@ -1492,7 +1492,6 @@ fn a_program_needs_a_decision_too() {
 }
 
 /// A file of the folder `plugins`.
-#[cfg(unix)]
 fn plugin(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../plugins/{name}"))
 }
@@ -1622,6 +1621,68 @@ fn an_external_parser_gives_fields_by_the_same_contract() {
         json["message"],
         "Incomplete: chunks[0].bits: the file ends at 1E"
     );
+}
+
+#[test]
+fn a_python_script_makes_a_file_and_changes_a_copy() {
+    let python = ["python3", "py"].iter().any(|name| {
+        let version = Command::new(name).arg("--version").output();
+        version.is_ok_and(|output| output.status.success())
+    });
+    if !python {
+        eprintln!("no Python on this computer: the script was not run");
+        return;
+    }
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    fs::write(root.join("input.bin"), b"abcdef").unwrap();
+    fs::write(
+        root.join("make.py"),
+        "import hiew, hiewbie\n\
+         print('\u{df}\u{20ac}', hiew.FileRead(1, 2))\n\
+         hiewbie.mark(2, 3, 'here')\n\
+         hiewbie.derive('made', bytes(range(256)) * 4096)\n",
+    )
+    .unwrap();
+    let run = |name: &str, script: &str, more: &[&str]| {
+        let module = plugin(&format!("{name}/{name}.hxe"));
+        let script = format!("script={script}");
+        let arguments = [
+            "--run-extension",
+            module.to_str().unwrap(),
+            "--extension-argument",
+            &script,
+            "input.bin",
+        ];
+        invoke(root, &[&arguments[..], more].concat())
+    };
+    let allowed = ["--extension-allow", "python3", "--extension-allow", "py"];
+
+    let json = report(&run("python", "make.py", &["--json"]));
+    assert_eq!(json["message"], "Python was not allowed to run");
+    let output = [&allowed[..], &["--json", "--extension-output", "made.bin"]].concat();
+    let json = report(&run("python", "make.py", &output));
+    assert_eq!(json["message"], "The script ended", "{json}");
+    let rows: Vec<_> = json["view"].as_array().unwrap().iter().collect();
+    assert_eq!(rows[0]["text"], "Open made, 1048576 bytes");
+    assert_eq!(rows[1]["text"], "here");
+    assert_eq!(rows[1]["target"]["offset"], "2");
+    assert_eq!(rows[2]["text"], "\u{df}\u{20ac} (2, b'bc')");
+    let made = fs::read(root.join("made.bin")).unwrap();
+    assert_eq!(made.len(), 1 << 20);
+    assert!(made.iter().zip((0..=255_u8).cycle()).all(|(a, b)| *a == b));
+
+    // A change needs a decision for this plugin, and goes to a copy.
+    let script = "import hiew\nhiew.FileWrite(1, b'BC')\nhiew.FileWrite(5, b'F')\n";
+    fs::write(root.join("change.py"), script).unwrap();
+    let copy = [&allowed[..], &["--extension-copy", "copy.bin"]].concat();
+    assert!(refusal(&run("python-edit", "change.py", &copy)).contains("approval required"));
+    let digest = artifact_hash(&plugin("python-edit/python-edit.hxe"));
+    decide(root, "python-edit", &digest, "allow");
+    let output = run("python-edit", "change.py", &copy);
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(fs::read(root.join("copy.bin")).unwrap(), b"aBCdeF");
+    assert_eq!(fs::read(root.join("input.bin")).unwrap(), b"abcdef");
 }
 
 #[test]

@@ -12949,6 +12949,103 @@ def claiming_plugins(binary: Path, directory: Path) -> None:
         session.finish(check_shell=True)
 
 
+def python_plugins(binary: Path, directory: Path) -> None:
+    """Python scripts read a marked block, make a document, and propose other bytes."""
+    extensions = directory / "config" / "hiewbie" / "extensions"
+    extensions.mkdir(parents=True)
+    plugins = Path(__file__).resolve().parents[1] / "plugins"
+    for name in ("python", "python-edit"):
+        (extensions / f"{name}.hxe").write_bytes((plugins / name / f"{name}.hxe").read_bytes())
+    programs = directory / "bin"
+    programs.mkdir()
+    # A link to the interpreter of a virtual environment would lose its library.
+    python = programs / "python3"
+    python.write_text(f"#!/bin/sh\nexec '{sys.executable}' \"$@\"\n")
+    python.chmod(0o755)
+    environment = {
+        "XDG_CONFIG_HOME": str(directory / "config"), "PATH": f"{programs}{os.pathsep}{os.environ['PATH']}",
+    }
+    packed = zlib.compress(b"Hiewbie " * 50)
+    path = directory / "input.bin"
+    # The first byte of the stream is wrong until the user corrects it.
+    source = b"HEAD" + b"\0" + packed[1:] + b"TAIL"
+    path.write_bytes(source)
+    endless = directory / "endless.py"
+    endless.write_text("import time\nwhile True:\n    time.sleep(1)\n")
+    failing = directory / "failing.py"
+    failing.write_text("import hiew\nhiew.FileWrite(0, b'****')\nraise ValueError('no good')\n")
+
+    def ask(session: PtySession, command: str, script: Path, answers: str = "") -> None:
+        session.send(extension_command_keys(command), "Choose the script runner")
+        session.wait_for_screen("Script (.py)", "the script was not asked for")
+        # Typing replaces the value of the last run.
+        session.send(bracketed_paste(str(script).encode()) + b"\t" + answers.encode() + b"\r", "Name the script")
+        session.wait_for_screen("wants to run a program", "python3 ran without a question")
+        session.wait_for_screen("python3 -I -", "the question does not show the command")
+
+    def run(session: PtySession, command: str, script: Path, answers: str = "") -> None:
+        ask(session, command, script, answers)
+        session.send(b"y", "Run it once")
+
+    with PtySession(binary, path, "Python scripts", editor_options=("--mode", "hex"),
+                    editor_environment=environment) as session:
+        session.send(RIGHT * 4 + b"*" + RIGHT * (len(packed) - 1) + b"*", "Mark the packed bytes")
+        run(session, "python.run", plugins / "python/scripts/inflate.py")
+        session.wait_for_screen("line 13: error: Error -3", "the wrong byte is no error of the script")
+        session.send(ESC, "Close the result")
+        session.send(LEFT * (len(packed) - 1) + F3 + f"{packed[0]:02x}".encode(),
+                     "Correct the byte in the edit")
+        session.send(extension_command_keys("python.run"), "Look for the command during the edit")
+        session.wait_for_screen("Finish or cancel the current operation first", "a script can run during an edit")
+        session.send(ESC, "Close the command index")
+        session.send(ESC, "Close Help, where the index was opened")
+        source = b"HEAD" + packed + b"TAIL"
+        session.send(F9, "Save the correction", commit_path=path)
+        session.expect_file(source)
+
+        ask(session, "python.run", plugins / "python/scripts/inflate.py")
+        session.send(b"n", "Do not run it")
+        session.wait_for_screen("python3 may not run", "the refusal has no reason")
+        session.send(ESC, "Close the result")
+        run(session, "python.run", endless)
+        session.wait_for_screen("Python runs the script", "the run does not say what it waits for")
+        session.send(ESC, "Cancel the script")
+        session.wait_for_screen("Extension canceled; the document is unchanged", "Escape did not end the script")
+        session.send(ESC, "Close the catalog")
+
+        run(session, "python.run", plugins / "python/scripts/inflate.py")
+        session.wait_for_screen("Open inflated.bin, 400 bytes", "the script made no document")
+        session.wait_for_screen(f"{len(packed)} packed bytes hold 400", "the text of the script is missing")
+        session.send(b"\r", "Open the document")
+        session.wait_for_screen("48 69 65 77-62 69 65 20", "the document has other bytes")
+        session.wait_for_screen("Logical RO", "the document does not say that it is derived")
+        session.send(b"\x7f", "Return to the file")
+        session.wait_for_screen("Open inflated.bin", "Backspace did not return to the result")
+        session.send(ESC, "Close the result")
+        session.expect_file(source)
+
+        run(session, "python.run", plugins / "python/scripts/copy-as.py", "Python")
+        session.wait_for_screen("data = bytes.fromhex(", "the block is not source text")
+        session.wait_for_screen(packed[:12].hex(" "), "the source text has other bytes")
+        session.send(ESC, "Close the result")
+
+        run(session, "python-edit.run", failing)
+        session.wait_for_screen("line 3: ValueError: no good", "the failed script has no reason")
+        session.send(ESC, "Close the result")
+        run(session, "python-edit.run", plugins / "python-edit/scripts/xor.py", "20")
+        changed = bytes(byte ^ 0x20 for byte in packed)
+        session.wait_for_screen("The script proposes", "the change was not proposed")
+        session.send(b"y", "Apply it")
+        session.wait_for_screen(changed[:4].hex(" ").upper(), "the change is not in the edit")
+        session.expect_file(source)
+        session.send(b"\x1a", "Undo the whole change")
+        session.wait_for_screen(packed[:4].hex(" ").upper(), "one Undo did not take back the change")
+        session.send(ESC, "Leave the edit")
+        session.send(ESC, "Exit", expect_exit=True)
+        session.finish(check_shell=True)
+    print("PASS: Python scripts read a block, make a document, and change bytes after a question")
+
+
 class McpClient:
     """A Model Context Protocol client, written from the specification, over the streams of `hiewbie --mcp`."""
 
@@ -14769,6 +14866,7 @@ def main() -> int:
             print("PASS: an installed plugin shows its map and code on the first screen of a cartridge")
             rebuilt_hem_modules(binary, root / "rebuilt-hem-modules")
             live_session(binary, root / "live-session")
+            python_plugins(binary, root / "python-plugins")
             z80_program(binary, root / "z80-program")
             print("PASS: Z80 and 8080 rows of a raw program at its base, the jump, return and a target outside the file")
             mcs51_program(binary, root / "mcs51-program")
