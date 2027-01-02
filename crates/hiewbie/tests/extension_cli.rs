@@ -2724,8 +2724,11 @@ fn the_banked_map_runs_headless_as_a_contribution() {
             &["address-map:ram"],
             "has no address space ram; its space is cpu",
         ),
-        (&["address-map", "--count", "2"], "does not take --count"),
-        (&["address-map", "--entry"], "does not take --entry"),
+        (
+            &["address-map", "--count", "2"],
+            "--count needs a map with a code= line",
+        ),
+        (&["address-map", "--raw"], "does not take --raw"),
     ] {
         let error = refusal(&map(options));
         assert!(error.contains(expected), "{options:?}: {error}");
