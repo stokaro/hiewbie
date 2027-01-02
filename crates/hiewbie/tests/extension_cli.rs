@@ -1492,7 +1492,6 @@ fn a_program_needs_a_decision_too() {
 }
 
 /// A file of the folder `plugins`.
-#[cfg(unix)]
 fn plugin(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../plugins/{name}"))
 }
