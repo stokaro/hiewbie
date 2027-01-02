@@ -1180,6 +1180,14 @@ impl<S: ByteSource> Ui<S> {
                 let close = self.render_paste_review(frame, area, review);
                 self.shortcut_pointer.frame(Rect::default(), 0, 0, close);
             }
+            Some(Dialog::Live(_)) => {
+                let close = self.render_live(frame, area);
+                self.shortcut_pointer.frame(Rect::default(), 0, 0, close);
+            }
+            Some(Dialog::LiveQuestion) => {
+                let close = self.render_live_question(frame, area);
+                self.shortcut_pointer.frame(Rect::default(), 0, 0, close);
+            }
             Some(Dialog::LineFeed(selected)) => {
                 super::text_view::render_line_feed(frame, area, *selected)
             }
@@ -1639,6 +1647,14 @@ impl<S: ByteSource> Ui<S> {
         }
         if let Some(Dialog::PatchGroups(panel)) = self.dialog.as_ref() {
             self.render_patch_groups_bar(frame, area, panel);
+            return;
+        }
+        if let Some(Dialog::Live(window)) = self.dialog.as_ref() {
+            self.render_live_bar(frame, area, window);
+            return;
+        }
+        if matches!(self.dialog, Some(Dialog::LiveQuestion)) {
+            modal_keys::render::<()>(frame, area, &[], Bar::Wide);
             return;
         }
         if let Some(Dialog::Patches(browser)) = self.dialog.as_ref() {

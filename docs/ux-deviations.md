@@ -6173,6 +6173,25 @@ Red is used here for bytes that differ, and not for a warning. Alt+D has no func
 the lower title says `by offset` and the message `3584 bytes differ at equal offsets`, because a few inserted bytes
 give every later byte another partner. Tests: [`compare_tests.rs`](../crates/hiewbie/src/terminal/compare_tests.rs).
 
+### LIVE-01
+
+**Pending**, for [#262](https://github.com/stokaro/hiewbie/issues/262). HIEW 8.63 has no interface for other programs except
+its modules. In hiewbie the command `session.share` (F1, `/`) opens a window that lets one program work in the session
+([ADR 0020](adr/0020-live-sessions-over-mcp.md)):
+
+```text
+╔════════════════ Share this session with a program ═════════════════╗
+║ State    Claude is connected, 12 calls                             ║
+║ Edits    ask about each one                                        ║
+║ Client   hiewbie --mcp --session 4711                              ║
+╚═════════ It reads and moves here as you do. Only you save ═════════╝
+ 1Help   2Stop   3Edits  4Discon
+```
+
+While the session is shared, the title has `MCP waiting` or `MCP connected` in the place of the version. A proposed
+change is an ordinary question: who changes how many bytes at which offset, the old and the new bytes, and the reason. Tests:
+[`live_tests.rs`](../crates/hiewbie/src/terminal/live_tests.rs) and the PTY scenario `live_session`.
+
 ### FILE-05
 
 **Pending**, for [#1813](https://github.com/stokaro/hiewbie/issues/1813). HIEW 8.63 compares no files. In the

@@ -1571,6 +1571,7 @@ name = "hiewbie"
 version = "0.3.0"
 dependencies = [
  "brieflz",
+ "getrandom 0.4.4",
  "hiewbie-archive",
  "hiewbie-core",
  "hiewbie-freebsd-metadata",

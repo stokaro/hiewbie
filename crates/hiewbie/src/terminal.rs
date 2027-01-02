@@ -45,6 +45,7 @@ mod linear_fixture;
 mod linear_header;
 mod list_scroll;
 mod list_window;
+mod live;
 mod logical_section;
 mod macro_slots;
 mod macros;
@@ -939,9 +940,8 @@ fn run_session(
                 Duration::ZERO
             } else {
                 // A macro delay waits for its slot's pause between commands.
-                macro_wait.map_or(Duration::from_millis(100), |wait| {
-                    wait.min(Duration::from_millis(100))
-                })
+                let pause = Duration::from_millis(if ui.live_connected() { 10 } else { 100 });
+                macro_wait.map_or(pause, |wait| wait.min(pause))
             };
             #[cfg(unix)]
             let resumed =
@@ -1104,6 +1104,9 @@ fn run_session(
                 continue 'draw;
             }
             if ui.step_compare() {
+                continue 'draw;
+            }
+            if ui.step_live() {
                 continue 'draw;
             }
             if ui.step_follower() {
@@ -2620,6 +2623,9 @@ enum Dialog {
     Patches(Box<patches::PatchBrowser>),
     Compare(Box<compare::Panel>),
     PatchGroups(Box<patch_groups::Panel>),
+    Live(Box<live::Window>),
+    /// A program proposed a change of the bytes.
+    LiveQuestion,
     PeChecksum(Box<pe_checksum::ChecksumDialog>),
     SearchNotice(&'static str),
     SearchCount(search::SearchCount),
@@ -2729,6 +2735,13 @@ struct Ui<S: ByteSource> {
     annotation_visit: annotations::Visit,
     /// The comparison that Alt+D opens again.
     compare_return: Option<Box<compare::Panel>>,
+    /// The session that a program can work in.
+    live: Option<live::Live>,
+    /// Ask about the changes that the program proposes, and do not refuse them.
+    live_edits: bool,
+    live_epoch: u64,
+    /// Another place for the file about the session, in tests.
+    live_directory: Option<PathBuf>,
     patch_groups: patch_groups::Visit,
     names_view: annotations::NamesView,
     /// The console attribute the Alt+M palette starts at: the last one chosen.
@@ -2923,6 +2936,10 @@ impl<S: ByteSource> Ui<S> {
             file_choices: file_history::FileChoices::default(),
             annotation_visit: annotations::Visit::default(),
             compare_return: None,
+            live: None,
+            live_edits: true,
+            live_epoch: 0,
+            live_directory: None,
             patch_groups: patch_groups::Visit::default(),
             names_view: annotations::NamesView::default(),
             mark_attribute: 0x70,
@@ -5064,6 +5081,8 @@ impl<S: ByteSource> Ui<S> {
             Dialog::Patches(patches) => self.patches_key(patches, key),
             Dialog::Compare(panel) => self.compare_key(panel, key),
             Dialog::PatchGroups(panel) => self.patch_groups_key(panel, key),
+            Dialog::Live(window) => self.live_key(window, key),
+            Dialog::LiveQuestion => self.live_question_key(key),
             Dialog::PeChecksum(dialog) => {
                 self.checksum_key(dialog, key);
                 UiAction::Continue

@@ -70,6 +70,8 @@ mod later_settings;
 mod linear_inspection;
 #[path = "listing_mode_tests.rs"]
 mod listing_mode;
+#[path = "live_tests.rs"]
+mod live_tests;
 #[path = "logical_section_tests.rs"]
 mod logical_sections;
 #[path = "macho_header_tests.rs"]

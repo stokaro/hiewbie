@@ -12949,6 +12949,110 @@ def claiming_plugins(binary: Path, directory: Path) -> None:
         session.finish(check_shell=True)
 
 
+class McpClient:
+    """A Model Context Protocol client, written from the specification, over the streams of `hiewbie --mcp`."""
+
+    def __init__(self, binary: Path, environment: dict[str, str]) -> None:
+        self.process = subprocess.Popen(
+            [binary, "--mcp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env={**os.environ, **environment},
+        )
+        self.next = 1
+
+    def send(self, method: str, parameters: dict, number: int | None) -> None:
+        message = {"jsonrpc": "2.0", "method": method, "params": {**parameters, "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientInfo": {"name": "PTY client", "version": "1"},
+            "io.modelcontextprotocol/clientCapabilities": {},
+        }}}
+        if number is not None:
+            message["id"] = number
+        self.process.stdin.write(json.dumps(message).encode() + b"\n")
+        self.process.stdin.flush()
+
+    def start(self, method: str, parameters: dict) -> int:
+        number, self.next = self.next, self.next + 1
+        self.send(method, parameters, number)
+        return number
+
+    def finish(self, number: int) -> dict:
+        if not select.select([self.process.stdout], [], [], ACTION_SECONDS)[0]:
+            raise SmokeFailure("the MCP server did not answer")
+        answer = json.loads(self.process.stdout.readline())
+        if answer["id"] != number or "result" not in answer:
+            raise SmokeFailure(f"the MCP server gave another answer: {answer}")
+        return answer["result"]
+
+    def tool(self, name: str, **arguments: object) -> dict:
+        result = self.finish(self.start("tools/call", {"name": name, "arguments": arguments}))
+        return {**result["structuredContent"], "failed": result["isError"]}
+
+    def close(self) -> None:
+        self.process.stdin.close()
+        if self.process.wait(ACTION_SECONDS) != 0 or self.process.stdout.read():
+            raise SmokeFailure("the MCP server did not end with its client")
+
+
+def live_session(binary: Path, directory: Path) -> None:
+    """A program works in the running editor through `hiewbie --mcp`."""
+    directory.mkdir(parents=True)
+    path = directory / "input.bin"
+    source = bytes(range(256)) * 4
+    path.write_bytes(source)
+    environment = {"XDG_STATE_HOME": str(directory / "state")}
+    client = McpClient(binary, environment)
+    try:
+        found = client.finish(client.start("server/discover", {}))
+        if found["supportedVersions"] != ["2026-07-28"]:
+            raise SmokeFailure(f"another protocol: {found}")
+        # The client can start before the editor shares its session.
+        if client.tool("session_state")["error"]["code"] != "no_session":
+            raise SmokeFailure("the server found a session that nobody shares")
+        with PtySession(binary, path, "share a session", editor_options=("--mode", "hex"),
+                        editor_environment=environment) as session:
+            session.send(F1 + b"/", "Open the command index", expect_output=b"Commands")
+            session.send(b"session.share\r", "Open the window")
+            session.wait_for_screen("State    off", "the session is shared at once")
+            session.send(F2, "Share it")
+            session.wait_for_screen("waiting for a program", "the session is not shared")
+            session.send(ESC, "Close the window")
+            state = client.tool("session_state")
+            if state["failed"] or state["length"] != len(source) or state["cursor"]["offset"] != "0x0":
+                session.fail(f"the state is another one: {state}")
+            session.wait_for_screen("MCP connected", "the title does not show the connection")
+            client.tool("go_to", offset="0x123", view="hex")
+            session.wait_for_screen("The program went to 00000123", "the move is not on the screen")
+            hit = client.tool("find", hex="F0 F1 ?? F3", limit=1)
+            if hit["hits"] != [{"offset": "0xF0", "length": 4}] or hit["next"] != "0x1F0":
+                session.fail(f"the search found other places: {hit}")
+            change = dict(offset="0x10", old="1011", new="9090", reason="Skip the check", revision=state["revision"])
+            number = client.start("tools/call", {"name": "propose_edit", "arguments": change})
+            session.wait_for_screen("PTY client changes 2 bytes at 00000010", "the editor did not ask")
+            session.send(b"n", "Refuse the change")
+            if client.finish(number)["structuredContent"]["error"]["code"] != "denied":
+                session.fail("the program does not know that the change was refused")
+            number = client.start("tools/call", {"name": "propose_edit", "arguments": change})
+            session.wait_for_screen("10 11 → 90 90", "the editor did not ask again")
+            session.send(b"y", "Accept the change")
+            if client.finish(number)["isError"]:
+                session.fail("the accepted change failed")
+            read = client.tool("read_bytes", offset="0xF", length=4)
+            if read["hex"] != "0F909012":
+                session.fail(f"the program does not see the pending change: {read}")
+            session.expect_file(source)
+            session.send(F9, "Save it", commit_path=path)
+            session.expect_file(source[:0x10] + b"\x90\x90" + source[0x12:])
+            session.send(ESC, "Exit", expect_exit=True)
+            session.finish(check_shell=True)
+        if client.tool("session_state")["error"]["code"] not in ("no_session", "disconnected"):
+            raise SmokeFailure("the session outlived its editor")
+        if list((directory / "state/hiewbie/sessions").iterdir()):
+            raise SmokeFailure("the editor left the file about its session")
+        client.close()
+    finally:
+        client.process.kill()
+    print("PASS: a program reads, moves, searches and proposes a change in a running editor")
+
+
 def rebuilt_hem_modules(binary: Path, directory: Path) -> None:
     """Run HEM modules that the C compiler of this system built from source with F11."""
     compiler = shutil.which("cc")
@@ -14664,6 +14768,7 @@ def main() -> int:
             claiming_plugins(binary, root / "claiming-plugins")
             print("PASS: an installed plugin shows its map and code on the first screen of a cartridge")
             rebuilt_hem_modules(binary, root / "rebuilt-hem-modules")
+            live_session(binary, root / "live-session")
             z80_program(binary, root / "z80-program")
             print("PASS: Z80 and 8080 rows of a raw program at its base, the jump, return and a target outside the file")
             mcs51_program(binary, root / "mcs51-program")

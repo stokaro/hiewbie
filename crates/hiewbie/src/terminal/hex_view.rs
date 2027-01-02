@@ -791,7 +791,9 @@ impl<S: ByteSource> Ui<S> {
             frame.render_widget(Paragraph::new(line).style(render::PANEL), area);
         } else {
             let start = area.right() - TITLE_STATUS_WIDTH;
-            let version = concat!("hiewbie ", env!("CARGO_PKG_VERSION"));
+            let version = self
+                .live_caption()
+                .unwrap_or(concat!("hiewbie ", env!("CARGO_PKG_VERSION")));
             let cpu_label;
             let caption = if let Some(source) = self.source_label {
                 source

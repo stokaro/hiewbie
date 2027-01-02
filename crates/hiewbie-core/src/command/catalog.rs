@@ -1179,6 +1179,9 @@ command_catalog! {
     Command::ViewControl(ViewControl::CompareFile) => "file.compare", "Compare with another file", ["diff", "two files", "versions"],
         "Show the document and another file one above the other with their differences", Frontend,
         [] => Command::ViewControl(ViewControl::CompareFile);
+    Command::ViewControl(ViewControl::ShareSession) => "session.share", "Share this session", ["mcp", "assistant", "ai", "agent", "remote control"],
+        "Let one program of yours, such as an AI assistant, work in this session through MCP", Frontend,
+        [] => Command::ViewControl(ViewControl::ShareSession);
     Command::ViewControl(ViewControl::HighlightCode) => "view.highlight-code", "Highlight a text in Decode", ["same operand", "register", "mark text"],
         "Show every place on the screen that has the entered text", Frontend,
         [] => Command::ViewControl(ViewControl::HighlightCode);

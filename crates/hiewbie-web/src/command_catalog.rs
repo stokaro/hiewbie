@@ -118,6 +118,7 @@ pub(crate) fn support(id: &str) -> Support {
             Unsupported("The browser uses its own Decode presentation.")
         }
         "file.compare" => Unsupported("The browser editor compares no files."),
+        "session.share" => Unsupported("A page cannot wait for a program of this computer."),
         "edit.paste-dump" | "edit.paste-numbers" => {
             Unsupported("The browser editor pastes a list of bytes only.")
         }

@@ -197,6 +197,7 @@ interactive adapter. Plugin contributions depend on the loaded modules.
 | `search.repeat` | Shift+F7 | repeat-search |
 | `search.replace` | Ctrl+F3 | file-set-replace |
 | `search.reverse-direction` | Alt+F7 | reverse-search |
+| `session.share` | — | A page cannot wait for a program of this computer. |
 | `text.choose-encoding` | Ctrl+F8 | text-options |
 | `text.choose-line-feed` | F6 | text-options |
 | `text.choose-table` | Alt+F8, F8 | text-options |

@@ -377,6 +377,7 @@ mod tests {
                 "file.compare",
                 &["compare", "compare files", "two files", "compare versions"],
             ),
+            ("session.share", &["share session", "mcp", "assistant"]),
             ("view.quit", &["leave", "exit"]),
             ("navigate.open-goto", &["jump to address", "goto address"]),
         ] {

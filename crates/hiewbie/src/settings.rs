@@ -1044,7 +1044,7 @@ pub(crate) fn extension_data_directory() -> Option<PathBuf> {
     state_directory().map(|directory| directory.join("extensions"))
 }
 
-fn state_directory() -> Option<PathBuf> {
+pub(crate) fn state_directory() -> Option<PathBuf> {
     #[cfg(windows)]
     let directory = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
     #[cfg(not(windows))]
