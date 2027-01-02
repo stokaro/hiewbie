@@ -75,6 +75,16 @@ If one file fails, for example because it is read-only, nothing is written. `--k
 [command guide](https://github.com/stokaro/hiewbie/blob/main/docs/commands.md#one-operation-on-several-files) has the
 limits and the fields of the report.
 
+## Compare two files
+
+```sh
+hiewbie --compare old.bin new.bin
+```
+
+prints what differs, with the offsets of both files. When bytes came in or went away, say which offsets belong together
+behind them: `--anchor 200:240`. `--json` prints a report for a program. In the editor, <kbd>Alt+D</kbd> shows both files
+one above the other.
+
 ## In a script
 
 A command that printed its result ends with the status 0. After an error it writes one line to the error output and ends

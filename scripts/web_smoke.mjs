@@ -601,6 +601,13 @@ try {
     const architecture = 'document.querySelector(\'select[aria-label="Decode architecture"]\')';
     const waitStatus = (pattern) => poll(pattern, async () => (await text("#status")).includes(pattern));
     const waitPosition = (hex) => poll(`offset ${hex}`, async () => (await text("#position")).includes(hex));
+    // A closed panel keeps its title and rows in the page until another one
+    // opens. Only a visible panel shows that the worker answered a return.
+    const panelShows = (title, content = "") => evaluate(`(() =>
+        !document.querySelector("#popup").hidden &&
+        document.querySelector("#dialog-title").textContent === ${JSON.stringify(title)} &&
+        document.querySelector("#dialog-form").textContent.includes(${JSON.stringify(content)}))()`);
+    const waitPanel = (label, title, content) => poll(label, () => panelShows(title, content));
     const renderedViewport = (frameName) => evaluate(`(() => {
         const reply = globalThis[${JSON.stringify(frameName)}];
         if (!reply) return null;
@@ -8563,7 +8570,8 @@ try {
     await waitStatus("Match at 0000000000000025");
     await waitPosition("0000000000000025");
     await searchInstructions("int3");
-    await waitStatus("Searching instructions");
+    // "Searching instructions" soon becomes "Searching" and an offset.
+    await waitStatus("Searching ");
     await key("Escape");
     await waitStatus("Search canceled");
     assert((await text("#position")).includes("0000000000000025"));
@@ -11636,8 +11644,7 @@ try {
         await clickFormButton("Open byte span");
         await waitPosition("0000000000010000");
         await key("Backspace");
-        await poll("restored filtered second page", async () =>
-            (await text("#dialog-title")) === "Strings" && (await text("#dialog-form")).includes("page 2"));
+        await waitPanel("restored filtered second page", "Strings", "page 2");
         assert.deepEqual(await listState(), before);
         await clickFormButton("Previous page");
         await poll("first page after navigating back", async () =>
@@ -11707,9 +11714,7 @@ try {
     await clickFormButton("Open byte span");
     await waitPosition("0000000000000020");
     await key("Backspace");
-    await poll("the restored Strings page", async () =>
-        (await text("#dialog-title")) === "Strings" &&
-        (await text('select[aria-label="Collected strings"]')).includes("Alpha"));
+    await waitPanel("the restored Strings page", "Strings", "0000000000000020+5");
     assert.match(await text("#dialog-form"), /A01.*File.*Printable.*minimum 4.*page 1/);
     await key("F5");
     await poll("the Strings Goto prompt", async () => (await text("#dialog-title")) === "Strings Goto");
@@ -11720,18 +11725,36 @@ try {
     await clickFormButton("Enter");
     await waitPosition("0000000000000030");
     await key("Backspace");
-    await poll("the Strings page after F5 Goto return", async () =>
-        (await text("#dialog-title")) === "Strings" &&
-        (await text('select[aria-label="Collected strings"]')).includes("Alpha"));
+    await waitPanel("the Strings page after F5 Goto return", "Strings", "0000000000000020+5");
+    // Hold the return, as a slow worker does, and press F5 before the answer.
+    // On the old screen F5 opened Goto, and the Strings list then covered it.
+    await clickFormButton("Open byte span");
+    await waitPosition("0000000000000020");
+    await evaluate(`(() => {
+        const post = Worker.prototype.postMessage;
+        Worker.prototype.postMessage = function(message, ...options) {
+            const deliver = () => Reflect.apply(post, this, [message, ...options]);
+            if (message.command?.id !== "navigate.return") return deliver();
+            Worker.prototype.postMessage = post;
+            globalThis.deliverReturnForTest = deliver;
+        };
+    })()`);
+    await key("Backspace");
+    assert.equal(await panelShows("Strings", "0000000000000020+5"), false, "A closed panel must not pass for the restored one");
+    assert.equal(await key("F5"), false, "The browser must not reload the page for a waiting F5");
+    assert.equal(await evaluate('document.querySelector("#popup").hidden'), true,
+        "F5 must wait for the window that Backspace brings back");
+    await evaluate("deliverReturnForTest(); delete globalThis.deliverReturnForTest");
+    await waitPanel("the Strings Goto prompt after a slow return", "Strings Goto");
+    await key("Escape");
+    await waitPanel("the Strings page under the prompt", "Strings", "0000000000000020+5");
     await clickFormButton("Find references");
     await waitPosition("0000000000000000");
     await poll("the checked x86-64 string reference", async () =>
         (await text("#position")).includes(" Decode ") &&
         (await text("#viewport")).includes("jmp"));
     await key("Backspace");
-    await poll("the Strings page after reference return", async () =>
-        (await text("#dialog-title")) === "Strings" &&
-        (await text('select[aria-label="Collected strings"]')).includes("Alpha"));
+    await waitPanel("the Strings page after reference return", "Strings", "0000000000000020+5");
     await key("Escape");
     await poll("the canceled Strings collection", () => evaluate('document.querySelector("#popup").hidden'));
     await key("$");
@@ -11743,7 +11766,7 @@ try {
         await clickFormButton("Close");
     }
     assert.deepEqual(await readFile(stringsFixture), stringsBytes);
-    console.log("PASS: Chromium pasted a numeric Strings F5 Goto address, returned to the filtered list, copied the current address, and preserved checked references and source bytes.");
+    console.log("PASS: Chromium pasted a numeric Strings F5 Goto address, returned to the filtered list, kept F5 for that list while the worker was slow, copied the current address, and preserved checked references and source bytes.");
 
     const peImportFixture = join(directory, "pe-import-pointer.exe");
     const peImportBytes = Buffer.alloc(0x400);
@@ -11949,9 +11972,7 @@ try {
     await clickFormButton("Open UTF-16 value");
     await waitPosition("0000000000000502");
     await key("Backspace");
-    await poll("the restored PE resource string table", async () =>
-        (await text("#dialog-title")) === "PE resource strings" &&
-        (await text("#dialog-form")).includes("48 slots"));
+    await waitPanel("the restored PE resource string table", "PE resource strings", "48 slots");
     const emptyResourceRow = await evaluate(`(() => {
         const rows = document.querySelector(${JSON.stringify(resourceRows)});
         rows.selectedIndex = [...rows.options].findIndex((option) => {
@@ -11968,8 +11989,7 @@ try {
     await clickFormButton("Open length-word record");
     await waitPosition("0000000000000516");
     await key("Backspace");
-    await poll("the resource table after record return", async () =>
-        (await text("#dialog-title")) === "PE resource strings");
+    await waitPanel("the resource table after record return", "PE resource strings");
     await dismissPanels();
     assert.deepEqual(await readFile(peStringFixture), peStringBytes);
     console.log("PASS: Chromium kept PE resource length records and UTF-16 value targets distinct.");
@@ -12017,8 +12037,7 @@ try {
     await clickFormButton("Open stored payload");
     await waitPosition(elfLogical.payloadOffset.toString(16).toUpperCase().padStart(16, "0"));
     await key("Backspace");
-    await poll("the compressed ELF row after provenance return", async () =>
-        (await text("#dialog-title")) === "Executable inspection");
+    await waitPanel("the compressed ELF row after provenance return", "Executable inspection");
     assert.equal(await evaluate('document.querySelector(\'select[aria-label="Executable records"]\').value'),
         elfLogicalRecord.value);
     assert.equal(await evaluate('document.activeElement === document.querySelector("#dialog-form .analysis-summary")'), true);
@@ -12076,8 +12095,7 @@ try {
     await clickFormButton("Open stored payload");
     await waitPosition(neLogical.payloadOffset.toString(16).toUpperCase().padStart(16, "0"));
     await key("Backspace");
-    await poll("the iterated NE row after provenance return", async () =>
-        (await text("#dialog-title")) === "Executable inspection");
+    await waitPanel("the iterated NE row after provenance return", "Executable inspection");
     assert.equal(await evaluate('document.querySelector(\'select[aria-label="Executable records"]\').value'),
         neLogicalRecord.value);
     await key("Escape");
@@ -12104,8 +12122,7 @@ try {
     await clickFormButton("Open stored payload");
     await waitPosition(leLogical.payloadOffset.toString(16).toUpperCase().padStart(16, "0"));
     await key("Backspace");
-    await poll("the LE.Start row after provenance return", async () =>
-        (await text("#dialog-title")) === "Executable inspection");
+    await waitPanel("the LE.Start row after provenance return", "Executable inspection");
     assert.equal(await evaluate('document.querySelector(\'select[aria-label="Executable records"]\').value'),
         leLogicalRecord.value);
     await key("Escape");
@@ -12184,8 +12201,7 @@ try {
     await clickFormButton("Open selected stored bytes");
     await waitPosition(lxLogical.storedOffset.toString(16).toUpperCase().padStart(16, "0"));
     await key("Backspace");
-    await poll("the LX resource row after provenance return", async () =>
-        (await text("#dialog-title")) === "Executable inspection");
+    await waitPanel("the LX resource row after provenance return", "Executable inspection");
     assert.equal(await evaluate('document.querySelector(\'select[aria-label="Executable records"]\').value'),
         lxLogicalRecord.value);
     await key("Escape");

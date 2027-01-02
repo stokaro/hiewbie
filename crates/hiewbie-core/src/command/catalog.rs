@@ -1113,6 +1113,12 @@ command_catalog! {
     Command::ViewControl(ViewControl::CopyBlockText) => "block.copy-text", "Copy block text to the clipboard", ["copy text", "copy string"],
         "Copy the characters that Hex shows for the fixed block", Frontend,
         [] => Command::ViewControl(ViewControl::CopyBlockText);
+    Command::ViewControl(ViewControl::PasteDump) => "edit.paste-dump", "Paste a hex dump", ["xxd", "hexdump", "clipboard"],
+        "Review the bytes of a hex dump on the clipboard and paste them", Frontend,
+        [] => Command::ViewControl(ViewControl::PasteDump);
+    Command::ViewControl(ViewControl::PasteNumbers) => "edit.paste-numbers", "Paste numbers", ["words", "byte order", "clipboard"],
+        "Review the numbers on the clipboard and paste them with a size and a byte order", Frontend,
+        [] => Command::ViewControl(ViewControl::PasteNumbers);
     Command::ViewControl(ViewControl::Search) => "search.open", "Find bytes, text or code", ["search", "hex pattern", "instruction"],
         "Open the pattern prompt", Frontend,
         [] => Command::ViewControl(ViewControl::Search);
@@ -1170,6 +1176,9 @@ command_catalog! {
     Command::ViewControl(ViewControl::CodeRow) => "analysis.show-row", "Show the complete row", ["full instruction", "long line"],
         "Show the complete Decode row", Frontend,
         [] => Command::ViewControl(ViewControl::CodeRow);
+    Command::ViewControl(ViewControl::CompareFile) => "file.compare", "Compare with another file", ["diff", "two files", "versions"],
+        "Show the document and another file one above the other with their differences", Frontend,
+        [] => Command::ViewControl(ViewControl::CompareFile);
     Command::ViewControl(ViewControl::HighlightCode) => "view.highlight-code", "Highlight a text in Decode", ["same operand", "register", "mark text"],
         "Show every place on the screen that has the entered text", Frontend,
         [] => Command::ViewControl(ViewControl::HighlightCode);

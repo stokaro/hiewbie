@@ -99,6 +99,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `analysis.toggle-reference-alignment` | None | Switch between instruction starts and every byte |
 | `analysis.narrow-opcode-column` / `analysis.widen-opcode-column` | None | Change the native Decode view's opcode column by one displayed byte |
 | `analysis.show-row` | None | Show the complete text of the current Decode row |
+| `file.compare` | None | Compare the document with another file; Alt+D |
 | `view.highlight-code` | None | Ask for a text and highlight it in every row of Decode; Alt+L |
 | `analysis.toggle-import-names` | None | Show or hide names, comments and resolved ARM operands in native Decode |
 | `analysis.toggle-ne-ordinals` | None | Load or show external NE ordinal names in native Decode view |
@@ -587,6 +588,10 @@ as a whole or not at all, but the files are independent of each other: a failure
 middle leaves the ones before it written. The report says which. There is no Undo afterward, so prefer
 `--output-dir` when there is no other copy.
 
+While a file takes time, one line on the terminal names it, `Writing 3 of 12: c.dll 40%`. It goes to the
+error output, and only when that is a terminal. Ctrl+C stops at the next safe place. The report then
+names the files that were written, the one that was canceled and the ones that did not start.
+
 The same file under two names, also through a hard link or a symbolic link, is planned once, and
 the second name fails. Two files with the same name cannot go into one output directory.
 
@@ -609,6 +614,61 @@ order of the arguments. It is also complete when the exit status is 1. Each entr
 | `changes` | `offset`, `removed`, `inserted` and the first 16 bytes of each side in `before` and `after`. At most 256 for one file and 65,536 in total |
 
 The editor can also [search and replace in several files](#search), with a choice of single matches.
+
+### Compare two files
+
+Alt+D shows the open file and another one, one above the other. The upper half is the document
+with its pending edits. The window asks for the other file and proposes the next one of the command
+line, so `hiewbie old.bin new.bin` and then Alt+D, Enter compares them. Neither file changes.
+
+Bytes with another value are red in both halves. Bytes that only one file has are marked. The title of each half has
+the offset of its cursor.
+
+| Key | Effect |
+| --- | --- |
+| Arrows, Page Up, Page Down, Home, End | Move in both files together |
+| Tab | Puts the cursor into the other file |
+| F7 `NextDf`, F6 `PrevDf` | Go to the next and the previous difference, and say how long it is. Esc stops a long search |
+| F3 `Unlink`, `Link` | Moves only the file with the cursor, or both together again |
+| F4 `Anchor` | Says that the bytes at both cursors belong together |
+| F8 `Forget` | Forgets all anchors |
+| F5 `Goto` | Goes to an offset of the file with the cursor |
+| F9 `Reread` | Reads both files again, for example after a build. The place and the anchors stay |
+| F2 `Export` | Writes all differences to a new JSON file |
+| Enter | Goes to this place in the editor. Alt+D comes back to the same comparison |
+| Esc | Returns to the editor |
+
+Without an anchor, the bytes at equal offsets are compared, and the title of the lower half says `by offset`. When one file
+has more bytes in the middle, everything behind them differs, and a few inserted bytes can show as thousands. Then press F3, move each file to the same place behind the gap, and press F4. From
+there on both go together, and the extra bytes stand alone in front of it. Several anchors are possible. An anchor that
+crosses older ones replaces them, because a byte has only one partner.
+
+F9 reads the upper file only without pending edits. Anchors that lie behind the new end of a file go away, and the
+message counts them. The comparison looks for no function or moved block by itself. The browser editor does not have it.
+
+`hiewbie --compare LEFT RIGHT` prints the differences without the editor. `--anchor L:R` sets an anchor and can be used
+several times:
+
+```console
+$ hiewbie --compare old.bin new.bin --anchor 200:240
+old.bin -> new.bin
+  00000010  00000010  changed         2  74 05 -> EB 05
+  00000200  00000200  right-only     64  90 90 90 90 90 90 90 90 ...
+2 differences: 2 bytes changed, 0 only left, 64 only right
+```
+
+With `--json`, and with F2 in the editor, the report is one object with `schema_version` 1:
+
+| Field | Meaning |
+| --- | --- |
+| `left`, `right` | `path`, `length` and `sha256` of each file. The left one includes pending edits in the editor |
+| `anchors` | Pairs of offsets, left and right |
+| `complete` | False when there are more than 65,536 differences or 16 MiB of bytes on one side. The list then ends early |
+| `differences` | In the order of the files. Each has `kind`, `left_offset`, `right_offset`, `length` and the bytes of both sides as hex digits in `left` and `right` |
+
+`kind` is `changed`, `left-only` or `right-only`. An offset of a side without bytes is the place where they would stand.
+The left file and a complete report give the right file. The report is no [patch](patch-format.md), because an alignment
+by hand does not say how a change was meant.
 
 ### Semantic macros
 
@@ -2179,6 +2239,40 @@ bytes. The [Chromium replay](../scripts/web_smoke.mjs) checks rejected input,
 draft and selection retention, and exact download bytes.
 The [H10 observations](reference/hiew-8.63.md#differential-scenario-inventory)
 cover selected native Goto and Search behavior.
+
+#### Paste a hex dump
+
+Shift+F5 `PstDmp` in Hex edit pastes the bytes of a hex dump and leaves out its addresses
+and its text column. A window first shows the layout, the number of rows, the first bytes and the
+place. Enter writes the bytes at the cursor, and one Ctrl+Z takes them back.
+
+These rows are known. The first one decides, and all others have to be of the same kind:
+
+| Program | Example |
+| --- | --- |
+| hiewbie and HIEW | `00000010:  DE AD BE EF-00 01 02 03  ...`, also with the bar at the left and a dot before the address |
+| `xxd` | `00000010: dead beef 0001 0203  ........`, with any group size |
+| `hexdump -C` | `00000010  de ad be ef 00 01 02 03  \|........\|` |
+
+Every address has to follow from the row before, and the text column of `xxd` and `hexdump` has to
+show the same bytes. So a missing row and a dump in another byte order (`xxd -e`) are found.
+`*` in a dump repeats the row before up to the next address. The first line that does not
+fit refuses everything, and the window names it. The address of the dump does not move the paste.
+
+#### Paste numbers
+
+Shift+F6 `PstNum` in Hex edit pastes a list of numbers that are wider than a byte, such as a
+table from a source file. The window shows the first numbers with the bytes they give.
+
+- F2 `Size` chooses 1, 2, 4 or 8 bytes for each number, and F3 `Order` the byte order.
+- A number after `0x` is hexadecimal. F4 `Digits` says what the others are.
+- White space, `,`, `;` and brackets separate the numbers. The endings `u` and `l` of C are left
+  out. A sign, a name or a calculation refuses the text.
+- A number that does not fit the size refuses the text, and the window names it.
+
+Both windows read the clipboard. When the system gives no access to it, paste the text into the window.
+The limit is 64 KiB of bytes. The ordinary paste does not change. The browser editor has only
+that one. See [CLIP-03](ux-deviations.md#clip-03).
 
 ### Questions and progress
 
@@ -5522,6 +5616,31 @@ The row keeps its place without the bullet, and **F10** loads the same file
 again. Bundled entries cannot be unloaded. A HEM module unloaded with F9 does
 not run from Enter until F10; one that stayed resident for a hook ends. The browser has no extension directory;
 load one `.hxe` at a time with its picker.
+
+### Letters for plugins and modules
+
+F11 and a letter run one entry without a search in the list. The letters are in a text
+file `hemkeys.ini`, as in HIEW 8.63. The file in the HEM folder gives letters to the
+modules there, and a file with the same name in the extension directory gives letters to the
+plugins:
+
+```text
+[HemKeys 7.45]
+; letter: beginning of the file name
+w: FileWalker.hem
+v: PEVERIFY
+```
+
+- The first line that is not empty and no comment is the header. Lines with `;` in front
+  are comments.
+- The letter and the name ignore letter case. The first file whose name begins with the
+  text gets the letter, and the list shows it in front of the name: `•W FileWalker.hem`.
+- A letter belongs to one file, and a file has one letter. The line above wins. The
+  list names a line that is damaged, comes too late or fits no file.
+- A letter does the same as Enter on the row. The first run of a file and a changed file still
+  ask, and a file that cannot run says why.
+- F4 reads the files again. Bundled commands are no files and have no letters. A
+  digit or a sign can stand in place of the letter, except `:`.
 
 ### Analysis extensions
 

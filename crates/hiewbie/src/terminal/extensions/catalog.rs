@@ -24,7 +24,8 @@ use super::super::hem::ModuleFacts;
 use super::super::modal_keys::Binding;
 use super::super::render::{self, FOCUSED_ROW, HEADER, PANEL, row};
 use super::super::{Ui, escaped_text, is_control_char, save};
-use super::{Entries, ExtensionAction, ExtensionPicker};
+pub(super) use super::Entries;
+use super::{ExtensionAction, ExtensionPicker};
 
 /// HIEW's catalog window is 70 cells wide at every terminal width.
 const WIDTH: u16 = 70;
@@ -42,6 +43,9 @@ const NOT_LOADED: &str = "The selected entry is not loaded";
 const NO_PATH: &str = "Its file is not known; F2 loads it from a path";
 const NOT_A_FILE: &str = "This entry is not an extension file";
 const HEM_UNAVAILABLE: &str = "This HEM module cannot run here";
+
+/// The bundled commands come first in the catalog and in the list.
+pub(super) const BUNDLED_ROWS: usize = BUNDLED.len();
 
 /// One row of the list.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -473,6 +477,7 @@ pub(super) fn render(
     entries: &Entries<'_>,
 ) {
     let rows = rows(entries, picker.hidden);
+    let (letters, _) = entries.discovery.letters.assign(entries);
     let hidden = rows_hidden(entries, &rows, picker.hidden);
     picker.selected = picker.selected.min(rows.len().saturating_sub(1));
     let selected = rows.get(picker.selected).copied();
@@ -515,8 +520,12 @@ pub(super) fn render(
             HEADER.fg(Color::Blue)
         };
         let bullet = if loaded(entries, *entry) { '•' } else { ' ' };
+        let letter = letters
+            .iter()
+            .find_map(|(row, letter)| (row == entry).then_some(*letter))
+            .unwrap_or(' ');
         frame.render_widget(
-            Paragraph::new(format!("{bullet}  {}", name(entries, *entry))).style(style),
+            Paragraph::new(format!("{bullet}{letter} {}", name(entries, *entry))).style(style),
             row(body, (index - first) as u16),
         );
     }

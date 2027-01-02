@@ -745,6 +745,18 @@
       }
      ],
      "writes": true
+    },
+    {
+     "note": "PstDmp",
+     "label": "PstDmp",
+     "command": "edit.paste-dump",
+     "places": [
+      {
+       "view": "hex-edit",
+       "anchor": "shift-f5-hex-edit",
+       "state": "available"
+      }
+     ]
     }
    ]
   },
@@ -773,6 +785,18 @@
       }
      ],
      "writes": true
+    },
+    {
+     "note": "PstNum",
+     "label": "PstNum",
+     "command": "edit.paste-numbers",
+     "places": [
+      {
+       "view": "hex-edit",
+       "anchor": "shift-f6-hex-edit",
+       "state": "available"
+      }
+     ]
     }
    ]
   },
@@ -9932,6 +9956,24 @@
    "effect": [
     {
      "text": "Show the file offset, address, RVA and section of the byte at the cursor"
+    }
+   ]
+  },
+  {
+   "id": "view-edit-compare-the-file-with-another",
+   "where": [
+    {
+     "text": "View / edit"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Alt+D"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Compare the file with another one"
     }
    ]
   },

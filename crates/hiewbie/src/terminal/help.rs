@@ -43,6 +43,7 @@ impl<S: ByteSource> Ui<S> {
             Dialog::Strings(browser) => browser.help.as_mut(),
             Dialog::References(browser) => browser.help.as_mut(),
             Dialog::Patches(browser) => browser.help.as_mut(),
+            Dialog::Compare(panel) => panel.help.as_mut(),
             Dialog::PatchGroups(panel) => panel.help.as_mut(),
             Dialog::BlockTransfer(confirmation) => confirmation.help.as_mut(),
             Dialog::BlockRead(form) => form.help.as_mut(),
@@ -57,6 +58,7 @@ impl<S: ByteSource> Ui<S> {
             Dialog::Assembly(input) => input.help.as_mut(),
             Dialog::BytePattern(input) => input.help.as_mut(),
             Dialog::Integer(input) => input.help.as_mut(),
+            Dialog::PasteReview(review) => review.help.as_mut(),
             _ => None,
         }
     }
@@ -162,6 +164,7 @@ pub(super) enum HelpTopic {
     OffsetTable,
     OffsetChoices,
     IntegerChoice,
+    PasteReview,
     BitsEdit,
     Strings,
     StringsStore {
@@ -170,6 +173,7 @@ pub(super) enum HelpTopic {
     ReferenceResults,
     Patches,
     PatchReplace,
+    Compare,
     PatchGroups,
     BlockTransfer,
     BlockRead,
@@ -276,6 +280,7 @@ impl HelpTopic {
             Self::OffsetTable => "[Offset table]",
             Self::OffsetChoices => "[Go to cursor offset]",
             Self::IntegerChoice => "[Integer edit]",
+            Self::PasteReview => "[Paste]",
             Self::BitsEdit => "[BitsEdit]",
             Self::Strings => "[Strings]",
             Self::StringsStore { confirming: false } => "[Strings Store]",
@@ -283,6 +288,7 @@ impl HelpTopic {
             Self::ReferenceResults => "[Reference results]",
             Self::Patches => "[Patches]",
             Self::PatchReplace => "[Replace patch file]",
+            Self::Compare => "[Compare]",
             Self::PatchGroups => "[Patch groups]",
             Self::BlockTransfer => "[Block transfer]",
             Self::BlockRead => "[Read block]",
@@ -428,6 +434,7 @@ impl HelpTopic {
             Self::OffsetTable => [OFFSET_KEYS, OFFSET_TABLE_KEYS, &[]],
             Self::OffsetChoices => [OFFSET_KEYS, &[], &[]],
             Self::IntegerChoice => [INTEGER_CHOICE_KEYS, &[], &[]],
+            Self::PasteReview => [PASTE_REVIEW_KEYS, &[], &[]],
             Self::BitsEdit => [BITS_EDIT, &[], &[]],
             Self::Strings => [STRING_BROWSER, &[], &[]],
             Self::StringsStore { confirming: false } => [STRING_STORE, FIELD_EDITING, &[]],
@@ -435,6 +442,7 @@ impl HelpTopic {
             Self::ReferenceResults => [REFERENCE_RESULTS, &[], &[]],
             Self::Patches => [PATCH_REVIEW, &[], &[]],
             Self::PatchReplace => [PATCH_REPLACE, &[], &[]],
+            Self::Compare => [COMPARE, &[], &[]],
             Self::PatchGroups => [PATCH_GROUPS, &[], &[]],
             Self::BlockTransfer => [BLOCK_TRANSFER, &[], &[]],
             Self::BlockRead => [BLOCK_READ, &[], &[]],
@@ -1086,6 +1094,16 @@ const INTEGER_CHOICE_KEYS: &[Entry] = &[
     key("Esc", "Return to Hex editing"),
 ];
 
+const PASTE_REVIEW_KEYS: &[Entry] = &[
+    key(
+        "Enter",
+        "Write the bytes at the cursor; Ctrl-Z takes them back",
+    ),
+    key("Esc", "Return to Hex edit without a change"),
+    key("Ctrl-V", "Read the clipboard again, or another pasted text"),
+    Entry::Text("The first part that does not fit refuses the whole text."),
+];
+
 const PE_CHECKSUM: &[Entry] = &[
     key(
         "Enter",
@@ -1518,6 +1536,7 @@ const CODE_MORE: &[Entry] = &[
 const VIEW_FALLBACKS: &[Entry] = &[
     key("D in Help", "List the differences from HIEW 8.63"),
     key("Alt-A", "Show offset, address, RVA and section together"),
+    key("Alt-D", "Compare this file with another one"),
     key("Ctrl-., . in Help", "Start or stop macro recording"),
     key("Ctrl--, - in Help", "Open the nine macro slots"),
     key("Alt-B", "Switch the sound of red windows"),
@@ -1691,6 +1710,21 @@ const PATCH_REVIEW: &[Entry] = &[
         "Navigation visits the preceding surviving byte",
     ),
     key("Empty result", "Navigation visits position zero"),
+];
+
+const COMPARE: &[Entry] = &[
+    key(
+        "Arrows, PgUp / PgDn",
+        "Move in both files, or in one after F3",
+    ),
+    key("Home / End", "Go to the start or the end of the file"),
+    key("Tab", "Put the cursor into the other file"),
+    key("Enter", "Go to this place in the editor"),
+    key(
+        "Escape",
+        "Return to the editor; Alt-D opens the comparison again",
+    ),
+    Entry::Text("To pair bytes at other offsets, press F3, move each file, and press F4."),
 ];
 
 const PATCH_GROUPS: &[Entry] = &[

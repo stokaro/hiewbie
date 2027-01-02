@@ -8298,3 +8298,44 @@ fn a_m68k_instruction_of_22_bytes_is_one_row_of_code() {
         }
     }
 }
+
+/// The same file beside the plugins gives them letters.
+#[test]
+fn a_letter_runs_an_installed_plugin() {
+    let directory = tempfile::tempdir().unwrap();
+    let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/plugins");
+    std::fs::copy(
+        examples.join("zip-entries/zip-entries.hxe"),
+        directory.path().join("zip-entries.hxe"),
+    )
+    .unwrap();
+    std::fs::write(
+        directory.path().join("hemkeys.ini"),
+        "[HemKeys 7.45]\nz: zip\ni: Invert\n",
+    )
+    .unwrap();
+    let mut ui = ui(b"no archive");
+    ui.extension_directory = Some(directory.path().to_owned());
+    key(&mut ui, KeyCode::F(11));
+    // The bundled commands are no files, so they have no letters.
+    let Some(Dialog::Extensions(picker)) = &ui.dialog else {
+        panic!("the list is open");
+    };
+    assert_eq!(
+        picker.error.as_deref(),
+        Some("hemkeys.ini (line 3): no file begins with Invert")
+    );
+    assert!(screen(&mut ui, 80, 25).contains("•Z "));
+    let list = screen(&mut ui, 80, 25);
+    key(&mut ui, KeyCode::Char('Z'));
+    let by_letter = screen(&mut ui, 80, 25);
+    assert_ne!(by_letter, list);
+
+    ui.dialog = None;
+    key(&mut ui, KeyCode::F(11));
+    for _ in 0..ui.extensions.len() {
+        key(&mut ui, KeyCode::Down);
+    }
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(screen(&mut ui, 80, 25), by_letter);
+}

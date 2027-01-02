@@ -2214,6 +2214,26 @@ goes on. The regression is
 **In Help**, Hex: Ctrl+Insert copies a marked block as hex digits, which Hex edit pastes back.
 HIEW has no such key. *Why:* Bytes go to another file or program without a file between.
 
+## CLIP-03
+
+**Pending**, for [#1798](https://github.com/stokaro/hiewbie/issues/1798) and
+[#1799](https://github.com/stokaro/hiewbie/issues/1799). HIEW 8.63 has no command for a hex dump or for
+numbers on the clipboard, and its Hex edit has no Shift+F5 and no Shift+F6. In hiewbie Shift+F5 `PstDmp` pastes the
+bytes of a dump, and Shift+F6 `PstNum` pastes numbers with a chosen size and byte order:
+
+```text
+╔═════════ Paste hex dump ═════════╗      ╔═════════ Paste numbers ══════════╗
+║ Layout   hexdump -C              ║      ║ Size     4 bytes, low byte first ║
+║ Rows     12 from address 00000100║      ║ Digits   hexadecimal without 0x  ║
+║ Bytes    DE AD BE EF …           ║      ║ Numbers  12                      ║
+║ Place    187 bytes at 00000234 … ║      ║          0000DEAD -> AD DE 00 00 ║
+```
+
+Nothing is written before Enter. A line, an address, a text column or a number that does not fit
+refuses the whole text, as in [CLIP-01](#clip-01). Tests:
+[`a_dump_is_reviewed_before_its_bytes_are_written`](../crates/hiewbie/src/terminal/hex_clipboard_tests.rs),
+[`numbers_take_their_size_and_byte_order_from_the_window`](../crates/hiewbie/src/terminal/hex_clipboard_tests.rs).
+
 ## CLIP-04
 
 **Pending**, for [#1790](https://github.com/stokaro/hiewbie/issues/1790). Press Alt+P. HIEW 8.63 asks for a
@@ -4046,6 +4066,21 @@ for EXT-003 and EXT-004 under [#253](https://github.com/stokaro/hiewbie/issues/2
 **In Help**, Extensions: F11, F2 adds a Native SDK library. Enter asks before
 each run and Info shows the result. HIEW 8.63 lists only HEM modules.
 *Why:* Native code runs with your OS permissions.
+
+### F11-13
+
+**Pending.** Put `hemkeys.ini` into the HEM folder and press F11 and a letter
+([#1793](https://github.com/stokaro/hiewbie/issues/1793)). The format, the place of the letter in
+the row and the run are those of [HIEW 8.63](reference/hiew-8.63.md#letters-for-hem-modules).
+Hiewbie differs in three places:
+
+- The same file in the extension directory gives letters to plugins.
+- HIEW stops at each wrong line with a window such as `HemKeys.ini (line 4): Key collision`.
+  Hiewbie opens the list at once and has the first message under it, with the number of the others.
+- A line that fits no file gets a message too. What HIEW does then was not tested.
+
+Tests: [`a_letter_runs_the_module_as_enter_on_its_row_does`](../crates/hiewbie/src/terminal/hem_tests.rs),
+[`a_letter_runs_an_installed_plugin`](../crates/hiewbie/src/terminal/extensions_tests.rs).
 
 ### F11-15
 
@@ -6083,6 +6118,28 @@ the original name geometry. The [Files tests](../crates/hiewbie/src/terminal/fil
 check the marks, crop boundary, filtering and opening by the actual path.
 
 **In Help**, Files: Wide Files puts the directory separator or the file type before the name. *Why:* The type is visible beside the name even when the size and Mode columns are far away.
+
+### FILE-04
+
+**Approved by the owner on 2027-01-01**, for [#257](https://github.com/stokaro/hiewbie/issues/257). HIEW 8.63 compares no files. Its modules
+CRACK and others list the differences of two files at equal offsets. In hiewbie Alt+D shows the open file and
+another one, one above the other, as vbindiff does:
+
+```text
+ ► old.bin                                   00000200 of 00001000
+ 000001F0:  01 02 03 04-05 06 07 08-09 0A 0B 0C-0D 0E 0F 10  ☺☻♥♦♣♠•◘○◙♂♀♪♫☼►
+ 00000200:  74 05 90 90-...
+   new.bin                                   00000240 of 00001040  1 anchor
+ 00000230:  01 02 03 04-05 06 07 08-09 0A 0B 0C-0D 0E 0F 10  ☺☻♥♦♣♠•◘○◙♂♀♪♫☼►
+ 00000240:  EB 05 90 90-...
+ 2 bytes changed
+ 1Help   2Export 3Unlink 4Anchor 5Goto   6PrevDf 7NextDf 8Forget 9Reread
+```
+
+Red is used here for bytes that differ, and not for a warning. Alt+D has no function in HIEW. Without an anchor
+the lower title says `by offset` and the message `3584 bytes differ at equal offsets`, because a few inserted bytes
+give every later byte another partner. [#1813](https://github.com/stokaro/hiewbie/issues/1813) looks for such places by
+itself. Tests: [`compare_tests.rs`](../crates/hiewbie/src/terminal/compare_tests.rs).
 
 ### FILE-03
 

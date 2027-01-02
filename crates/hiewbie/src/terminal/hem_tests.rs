@@ -2151,3 +2151,97 @@ fn check_pe_entry_point(answer: char) {
     expected[0xA8..0xAC].copy_from_slice(&0x1100u32.to_le_bytes());
     check_reviewed_edit(&mut ui, &program, &expected);
 }
+
+/// HIEW 8.63 runs a module with F11 and its letter from `hemkeys.ini`.
+#[test]
+fn a_letter_runs_the_module_as_enter_on_its_row_does() {
+    let module = dll(b"letter");
+    let (directory, mut ui) =
+        with_modules(b"data", &[("Block.hem", &module), ("goto.hem", &module)]);
+    let keys = directory.path().join("Hem/hemkeys.ini");
+    std::fs::write(
+        &keys,
+        "[HemKeys 7.45]\r\nw: BLOCK.HEM\r\n; comment\r\n\r\nv: GOT\r\n",
+    )
+    .unwrap();
+    ui.hem.scan(false);
+    ui.hem.unavailable = None;
+    key(&mut ui, KeyCode::F(11));
+    assert_eq!(picker(&mut ui).error, None);
+    let list = screen(&mut ui, 80, 25);
+    assert!(list.contains("•W Block.hem"), "{list}");
+    assert!(list.contains("•V goto.hem"), "{list}");
+
+    // The question about the file comes as with Enter, for both letter cases.
+    for letter in ['v', 'V'] {
+        key(&mut ui, KeyCode::Char(letter));
+        assert!(matches!(
+            hem_dialog(&mut ui),
+            Some(HemDialog::Consent {
+                purpose: crate::terminal::hem::Purpose::Run,
+                ..
+            })
+        ));
+        assert!(screen(&mut ui, 100, 30).contains("goto.hem"));
+        key(&mut ui, KeyCode::Esc);
+        assert!(hem_dialog(&mut ui).is_none());
+    }
+    // A letter without an entry does nothing.
+    let before = picker(&mut ui).selected_row();
+    key(&mut ui, KeyCode::Char('x'));
+    assert!(hem_dialog(&mut ui).is_none());
+    assert_eq!(picker(&mut ui).selected_row(), before);
+
+    // F4 reads a changed file. The first line with a letter keeps it.
+    std::fs::write(
+        &keys,
+        "[HemKeys 7.45]\ng: got\nG: block\nx: goto\nz: missing.hem\n",
+    )
+    .unwrap();
+    key(&mut ui, KeyCode::F(4));
+    assert_eq!(
+        picker(&mut ui).error.as_deref(),
+        Some("hemkeys.ini (line 3): Key collision, and 2 more")
+    );
+    ui.hem.unavailable = None;
+    let list = screen(&mut ui, 80, 25);
+    assert!(list.contains("•G goto.hem"), "{list}");
+    assert!(list.contains("•  Block.hem"), "{list}");
+
+    // An unloaded module stays unloaded.
+    select_first_module(&mut ui);
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::F(9));
+    key(&mut ui, KeyCode::Char('g'));
+    assert!(hem_dialog(&mut ui).is_none());
+    assert_eq!(
+        picker(&mut ui).error.as_deref(),
+        Some("Not loaded; F10 loads it")
+    );
+
+    std::fs::write(&keys, "g: GOT\n").unwrap();
+    key(&mut ui, KeyCode::F(4));
+    assert_eq!(
+        picker(&mut ui).error.as_deref(),
+        Some("hemkeys.ini (line 1): Invalid header")
+    );
+}
+
+#[test]
+fn a_letter_shows_a_hidden_module_and_says_why_it_cannot_run() {
+    let (directory, mut ui) = with_modules(b"data", &[("broken.hem", b"no module")]);
+    std::fs::write(
+        directory.path().join("Hem/hemkeys.ini"),
+        "[HemKeys 7.45]\nb: broken\n",
+    )
+    .unwrap();
+    key(&mut ui, KeyCode::F(11));
+    // As on a computer without the HEM host, also where the tests have one.
+    ui.hem.unavailable = Some("No HEM host".into());
+    assert!(!screen(&mut ui, 80, 25).contains("broken.hem"));
+    key(&mut ui, KeyCode::Char('b'));
+    let list = screen(&mut ui, 80, 25);
+    assert!(list.contains(" B broken.hem"), "{list}");
+    assert!(hem_dialog(&mut ui).is_none());
+    assert_eq!(picker(&mut ui).error.as_deref(), Some("No HEM host"));
+}

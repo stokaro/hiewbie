@@ -3463,6 +3463,80 @@ def multi_file_search(binary: Path, directory: Path) -> None:
         session.finish()
 
 
+def compare_files(binary: Path, directory: Path) -> None:
+    """Walk the differences of two files, pair them behind a gap, and write the report."""
+    directory.mkdir(parents=True)
+    left = directory / "old.bin"
+    right = directory / "new.bin"
+    before = bytes(range(256)) * 16
+    after = bytearray(before)
+    after[0x10] = 0xAA
+    after[0x200:0x200] = b"\x90" * 0x20
+    left.write_bytes(before)
+    right.write_bytes(after)
+    report = directory / "report.json"
+
+    with PtySession(
+        binary, left, "compare two files", editor_options=("--mode=hex",)
+    ) as session:
+        session.send(b"\x1bd", "Alt+D asks for the other file")
+        session.wait_for_screen("Compare with the file", "the file window did not open")
+        session.send(str(right).encode() + b"\r", "Open the other file")
+        session.wait_for_screen("00000000 of 00001020", "the lower half is missing")
+        session.send(F7, "Find the first difference")
+        session.wait_for_screen("1 byte differs at equal offsets", "the changed byte was not found")
+        session.send(F7, "Find the next difference")
+        session.wait_for_screen("00000200 of 00001000", "the gap was not found")
+        session.send(F3, "Move only one file")
+        session.wait_for_screen("not linked", "the files still move together")
+        session.send(b"\t" + F5, "Ask for an offset of the lower file")
+        session.wait_for_screen("Offset:", "the offset was not asked for")
+        session.send(b"220\r", "Go behind the gap")
+        session.wait_for_screen("00000220 of 00001020", "the lower cursor did not move")
+        session.send(F4, "Pair the bytes at both cursors")
+        session.wait_for_screen("200 belongs to 220", "the anchor is missing")
+        session.send(F7, "Look for more differences")
+        session.wait_for_screen("No difference behind the cursor", "the rest is not equal")
+        session.send(F2, "Ask for the name of the report")
+        session.wait_for_screen("New file:", "the name was not asked for")
+        session.send(str(report).encode() + b"\r", "Write the report", commit_path=report)
+        session.wait_for_screen("The differences are in the file", "the report did not finish")
+        # A build replaces the lower file. The anchor and the place stay.
+        built = directory / "built.bin"
+        built.write_bytes(bytes(after) + b"\x77")
+        os.replace(built, right)
+        session.send(F9, "Read both files again")
+        session.wait_for_screen("Both files were read again", "the new file was not read")
+        session.wait_for_screen("00000220 of 00001021  1 anchor", "the place was lost")
+        session.send(F7, "Find the new byte")
+        session.wait_for_screen("1 byte only below", "the new byte was not found")
+        if right.read_bytes() != bytes(after) + b"\x77":
+            session.fail("the comparison changed the new file")
+        session.send(ESC, "Return to the editor")
+        session.send(F10, "Exit", expect_exit=True)
+        session.finish()
+
+    right.write_bytes(after)
+    found = json.loads(report.read_text())
+    shown = [
+        (part["kind"], part["left_offset"], part["right_offset"], part["length"])
+        for part in found["differences"]
+    ]
+    if shown != [("changed", 0x10, 0x10, 1), ("right-only", 0x200, 0x200, 0x20)]:
+        raise SmokeFailure(f"the report has other differences: {shown}")
+    printed = subprocess.run(
+        # The editor has the real path of the open file, and a temporary directory can be a link.
+        [binary, "--compare", left.resolve(), right, "--anchor", "200:220", "--json"],
+        check=True,
+        capture_output=True,
+        timeout=ACTION_SECONDS,
+    )
+    if json.loads(printed.stdout) != found:
+        raise SmokeFailure("the command and the editor write different reports")
+    if left.read_bytes() != before or right.read_bytes() != bytes(after):
+        raise SmokeFailure("the comparison changed a file")
+
+
 def native_replacement(binary: Path, directory: Path) -> None:
     from terminal_screen import TerminalScreen
 
@@ -14266,6 +14340,7 @@ def main() -> int:
             macro_recording(binary, root / "macro-recording")
             macro_over_the_file(binary, root / "macro-over-the-file")
             patch_round_trip(binary, root / "patch-round-trip")
+            compare_files(binary, root / "compare-files")
             patch_groups(binary, root / "patch-groups")
             print("PASS: macro recording, startup precedence and error exit, and exact headless and terminal replay")
             print("PASS: native command catalog validates arguments and saves exact editor bytes")

@@ -125,6 +125,7 @@ pub(super) enum FilePreparation {
     Annotations,
     Replacements,
     Names,
+    Compare,
 }
 
 pub(super) fn render_file_preparation(
@@ -161,6 +162,7 @@ pub(super) fn render_file_preparation(
         ),
         Replacements => ("Checking selected replacement files", "Canceling review"),
         Names => ("Reading the Names input", "Canceling the Names import"),
+        Compare => ("Comparing both files", "Canceling the report"),
         Annotations => ("Verifying the source revision", "Canceling verification"),
         Symbols => ("Inspecting symbol metadata", "Canceling symbol inspection"),
     };
@@ -957,6 +959,13 @@ impl<S: ByteSource> Ui<S> {
             );
             return;
         }
+        if let Some(Dialog::Compare(_)) = &self.dialog
+            && let Some(Dialog::Compare(mut panel)) = self.dialog.take()
+        {
+            self.render_compare(frame, area, &mut panel);
+            self.dialog = Some(Dialog::Compare(panel));
+            return;
+        }
         if let Some(Dialog::Patches(browser)) = &mut self.dialog {
             browser.render(frame, area, &self.patch_export_history);
             return;
@@ -1166,6 +1175,10 @@ impl<S: ByteSource> Ui<S> {
                 self.shortcut_pointer.frame(Rect::default(), 0, 0, close);
             }
             Some(Dialog::IntegerChoice(choice)) => choice.render(frame, area),
+            Some(Dialog::PasteReview(review)) => {
+                let close = self.render_paste_review(frame, area, review);
+                self.shortcut_pointer.frame(Rect::default(), 0, 0, close);
+            }
             Some(Dialog::LineFeed(selected)) => {
                 super::text_view::render_line_feed(frame, area, *selected)
             }
@@ -1197,6 +1210,7 @@ impl<S: ByteSource> Ui<S> {
                 | Dialog::InstructionRelocations(_)
                 | Dialog::Strings(_)
                 | Dialog::Patches(_)
+                | Dialog::Compare(_)
                 | Dialog::PatchGroups(_)
                 | Dialog::PeChecksum(_)
                 | Dialog::Mode(_)
@@ -1618,6 +1632,10 @@ impl<S: ByteSource> Ui<S> {
             modal_keys::render(frame, area, section.functions(), Bar::Wide);
             return;
         }
+        if matches!(self.dialog, Some(Dialog::Compare(_))) {
+            // The comparison covers the screen and draws its own keys.
+            return;
+        }
         if let Some(Dialog::PatchGroups(panel)) = self.dialog.as_ref() {
             self.render_patch_groups_bar(frame, area, panel);
             return;
@@ -1651,6 +1669,10 @@ impl<S: ByteSource> Ui<S> {
         }
         if let Some(Dialog::Integer(input)) = self.dialog.as_ref() {
             modal_keys::render(frame, area, input.functions(), Bar::Wide);
+            return;
+        }
+        if let Some(Dialog::PasteReview(review)) = self.dialog.as_ref() {
+            modal_keys::render(frame, area, &review.functions(), Bar::Wide);
             return;
         }
         if let Some(Dialog::IntegerChoice(choice)) = self.dialog.as_ref() {

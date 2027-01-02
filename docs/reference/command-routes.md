@@ -158,10 +158,13 @@ interactive adapter. Plugin contributions depend on the loaded modules.
 | `edit.open-assembly` | F2 | assembler |
 | `edit.open-insert` | Shift+F3 | structural |
 | `edit.open-integer` | Alt+F3, Alt+F4, F4, F5, F6 | integer |
+| `edit.paste-dump` | Shift+F5 | The browser editor pastes a list of bytes only. |
+| `edit.paste-numbers` | Shift+F6 | The browser editor pastes a list of bytes only. |
 | `extensions.open` | F11 | extensions |
 | `file.arguments` | Ctrl+F9 | file-sessions |
 | `file.browse` | F9 | open-file |
 | `file.close` | Alt+F10 | close-file |
+| `file.compare` | — | The browser editor compares no files. |
 | `file.forget-saved-edits` | — | The browser editor keeps no values from before saved edits. |
 | `file.history` | — | file-sessions |
 | `file.information` | — | file-information |
